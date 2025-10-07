@@ -41,8 +41,8 @@ export default function LoginPage() {
 
   return (
     <BackgroundGradientAnimation>
-      <div className="absolute z-50 inset-0 flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md">
+      <div className="absolute z-50 inset-0 flex items-center justify-center text-white">
+        <div className="w-full max-w-md p-4">
           <div className="flex items-center justify-center gap-2 mb-6 text-white">
               <CollabNotesLogo className="h-8 w-8 text-white" />
               <h1 className="text-3xl font-bold tracking-tight">
