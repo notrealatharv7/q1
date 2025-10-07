@@ -40,7 +40,8 @@ export default function LoginPage() {
   };
 
   return (
-    <BackgroundGradientAnimation>
+    <main className="relative min-h-dvh">
+      <BackgroundGradientAnimation />
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="w-full max-w-md p-4">
           <div className="flex items-center justify-center gap-2 mb-6 text-white">
@@ -103,6 +104,6 @@ export default function LoginPage() {
           </footer>
         </div>
       </div>
-    </BackgroundGradientAnimation>
+    </main>
   );
 }
