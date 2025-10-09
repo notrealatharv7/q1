@@ -48,12 +48,9 @@ export default function LoginPage() {
                 alt="Collab Notes Logo"
                 width={placeholderImages.logo.width}
                 height={placeholderImages.logo.height}
-                className="h-8 w-8 rounded-full"
+                className="h-12 w-auto"
                 data-ai-hint={placeholderImages.logo['data-ai-hint']}
               />
-              <h1 className="text-3xl font-bold tracking-tight">
-                Collab Notes
-              </h1>
           </div>
           <Card className="shadow-lg">
             <CardHeader>

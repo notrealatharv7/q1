@@ -10,7 +10,7 @@ export function Header() {
           alt="Collab Notes Logo"
           width={placeholderImages.logo.width}
           height={placeholderImages.logo.height}
-          className="h-7 w-7 rounded-full"
+          className="h-8 w-auto"
           data-ai-hint={placeholderImages.logo['data-ai-hint']}
         />
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
