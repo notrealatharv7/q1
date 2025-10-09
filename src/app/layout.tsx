@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'SVC',
+  title: 'Collab Notes',
   description: 'Collaborate on notes, code, and files in real-time.',
 };
 
