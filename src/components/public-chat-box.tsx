@@ -23,8 +23,10 @@ export function PublicChatBox() {
   const [userName, setUserName] = useState<string | null>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout>();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
     setUserName(sessionStorage.getItem('userName'));
   }, []);
 
@@ -36,10 +38,11 @@ export function PublicChatBox() {
   };
 
   useEffect(() => {
+    if (!isClient) return;
     fetchMessages(); // Initial fetch
     pollIntervalRef.current = setInterval(fetchMessages, 5000); // Poll every 5 seconds
     return () => clearInterval(pollIntervalRef.current);
-  }, []);
+  }, [isClient]);
 
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -64,6 +67,10 @@ export function PublicChatBox() {
       fetchMessages(); // Fetch immediately after sending
     });
   };
+
+  if (!isClient) {
+    return null;
+  }
 
   return (
     <>

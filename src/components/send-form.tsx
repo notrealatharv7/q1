@@ -42,8 +42,10 @@ export function SendForm() {
   
   const [activeRealtimeSession, setActiveRealtimeSession] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
     const name = sessionStorage.getItem('userName');
     if (name) {
       setUserName(name);
@@ -101,6 +103,7 @@ export function SendForm() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!isClient) return;
     const formData = new FormData(event.currentTarget);
     formData.set('senderName', userName);
     
@@ -201,6 +204,10 @@ export function SendForm() {
         </CardContent>
       </Card>
     )
+  }
+
+  if (!isClient) {
+    return null;
   }
 
   return (

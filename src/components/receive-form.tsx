@@ -36,8 +36,10 @@ export function ReceiveForm() {
   const [rewarded, setRewarded] = useState(new Set<string>());
   const { toast } = useToast();
   const [userName, setUserName] = useState('');
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
     setUserName(sessionStorage.getItem('userName') || '');
   }, []);
 
@@ -115,6 +117,10 @@ export function ReceiveForm() {
   }, []);
 
   const canReward = result?.data && id && !rewarded.has(id) && result.data.senderName !== userName;
+
+  if (!isClient) {
+    return null;
+  }
 
   return (
     <Card className="shadow-lg">
