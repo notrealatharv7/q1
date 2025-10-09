@@ -42,7 +42,7 @@ export default function LoginPage() {
   return (
     <main className="relative min-h-dvh">
       <BackgroundGradientAnimation />
-      <div className="absolute inset-0 flex items-center justify-center">
+      <div className="absolute inset-0 flex items-center justify-center pb-20">
         <div className="w-full max-w-md p-4">
           <div className="flex items-center justify-center gap-2 mb-6 text-white">
               <CollabNotesLogo className="h-8 w-8 text-white" />
