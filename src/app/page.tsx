@@ -2,6 +2,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2 } from 'lucide-react';
 import { authenticateWithCode } from './actions';
 import { Label } from '@/components/ui/label';
+import images from '@/lib/placeholder-images.json';
 
 export default function LoginPage() {
   const [name, setName] = useState('');
@@ -17,6 +19,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const { dypLogo } = images;
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,6 +44,13 @@ export default function LoginPage() {
     <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
         <div className="w-full max-w-md">
           <div className="flex items-center justify-center gap-3 mb-6">
+            <Image
+                src={dypLogo.url}
+                width={dypLogo.width}
+                height={dypLogo.height}
+                alt="DY Patil College of Engineering & Technology Logo"
+                data-ai-hint={dypLogo.hint}
+              />
              <h1 className="text-3xl font-bold tracking-tight">Collab Notes</h1>
           </div>
           <Card className="shadow-lg">
