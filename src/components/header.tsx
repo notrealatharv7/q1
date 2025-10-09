@@ -1,4 +1,5 @@
 
+'use client';
 
 import { Link, Award } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -7,8 +8,10 @@ import { getUserPoints } from '@/app/actions';
 export function Header() {
   const [points, setPoints] = useState(0);
   const [userName, setUserName] = useState('');
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
     const name = sessionStorage.getItem('userName');
     if (name) {
         setUserName(name);
@@ -32,7 +35,7 @@ export function Header() {
             Collab Notes
             </h1>
         </div>
-        {userName && (
+        {isClient && userName && (
             <div className="flex items-center gap-4">
                  <span className="text-sm font-medium text-muted-foreground">{userName}</span>
                  <div className="flex items-center gap-2 text-amber-500 font-bold">
