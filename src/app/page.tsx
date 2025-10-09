@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2 } from 'lucide-react';
 import { authenticateWithCode } from './actions';
-import { CollabNotesLogo } from '@/components/icons';
 import { Label } from '@/components/ui/label';
+import Image from 'next/image';
+import placeholderImages from '@/lib/placeholder-images.json';
 
 export default function LoginPage() {
   const [name, setName] = useState('');
@@ -41,8 +42,15 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
         <div className="w-full max-w-md">
-          <div className="flex items-center justify-center gap-2 mb-6">
-              <CollabNotesLogo className="h-8 w-8 text-primary" />
+          <div className="flex items-center justify-center gap-3 mb-6">
+              <Image
+                src={placeholderImages.logo.src}
+                alt="Collab Notes Logo"
+                width={placeholderImages.logo.width}
+                height={placeholderImages.logo.height}
+                className="h-8 w-8 rounded-full"
+                data-ai-hint={placeholderImages.logo['data-ai-hint']}
+              />
               <h1 className="text-3xl font-bold tracking-tight">
                 Collab Notes
               </h1>
