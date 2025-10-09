@@ -2,9 +2,9 @@
 'use client';
 
 import { useState, useTransition, useEffect, useRef } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2, Search, Award } from 'lucide-react';
 
-import { receiveContent } from '@/app/actions';
+import { receiveContent, awardPoint } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ContentDisplay } from './content-display';
 import type { SharedContent } from '@/lib/database';
 import { ChatBox } from './chat-box';
+import { useToast } from '@/hooks/use-toast';
 
 interface ChatMessage {
   sender: 'user' | 'peer';
@@ -28,9 +29,17 @@ interface ReceiveResult {
 
 export function ReceiveForm() {
   const [isPending, startTransition] = useTransition();
+  const [isAwarding, startAwardingTransition] = useTransition();
   const [result, setResult] = useState<ReceiveResult | null>(null);
   const [id, setId] = useState('');
   const pollIntervalRef = useRef<NodeJS.Timeout>();
+  const [rewarded, setRewarded] = useState(new Set<string>());
+  const { toast } = useToast();
+  const [userName, setUserName] = useState('');
+
+  useEffect(() => {
+    setUserName(sessionStorage.getItem('userName') || '');
+  }, []);
 
   const isRealtimeSession = result && !result.error;
   const isWaitingForContent = isRealtimeSession && !result.data;
@@ -67,6 +76,26 @@ export function ReceiveForm() {
     });
   }
 
+  const handleReward = () => {
+      if (!result?.data?.senderName || !id) return;
+      startAwardingTransition(async () => {
+        const res = await awardPoint(result.data.senderName);
+        if (res.success) {
+            setRewarded(prev => new Set(prev).add(id));
+            toast({
+                title: 'Success',
+                description: `You awarded 1 point to ${result.data?.senderName}.`,
+            });
+        } else {
+             toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Failed to award point.',
+            });
+        }
+      });
+  }
+
   useEffect(() => {
     const hash = window.location.hash.slice(1);
     if (hash) {
@@ -84,6 +113,8 @@ export function ReceiveForm() {
         }
     }
   }, []);
+
+  const canReward = result?.data && id && !rewarded.has(id) && result.data.senderName !== userName;
 
   return (
     <Card className="shadow-lg">
@@ -122,7 +153,17 @@ export function ReceiveForm() {
              </div>
           )}
 
-          {result?.data && <ContentDisplay content={result.data} />}
+          {result?.data && (
+            <>
+              <ContentDisplay content={result.data} />
+              {canReward && (
+                <Button onClick={handleReward} disabled={isAwarding} className="w-full mt-4">
+                  {isAwarding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Award className="mr-2 h-5 w-5" />}
+                  Reward Sender (1 Point)
+                </Button>
+              )}
+            </>
+          )}
           
           {isRealtimeSession && id && (
             <ChatBox sessionId={id} sender="peer" initialMessages={result?.messages} />

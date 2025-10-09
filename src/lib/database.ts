@@ -12,6 +12,7 @@ export interface SharedContent {
   content: string; // Text content or base64 encoded file
   filename?: string;
   mimetype?: string;
+  senderName: string;
 }
 
 interface StoredItem extends SharedContent {
@@ -82,6 +83,7 @@ class InMemoryStorage implements StorageProvider {
       content: item.content,
       filename: item.filename,
       mimetype: item.mimetype,
+      senderName: item.senderName,
     };
   }
 }

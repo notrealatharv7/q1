@@ -41,6 +41,14 @@ export function SendForm() {
   const [isRealtimePending, startRealtimeTransition] = useTransition();
   
   const [activeRealtimeSession, setActiveRealtimeSession] = useState<string | null>(null);
+  const [userName, setUserName] = useState('');
+
+  useEffect(() => {
+    const name = sessionStorage.getItem('userName');
+    if (name) {
+      setUserName(name);
+    }
+  }, []);
 
   const autoSaveTimeoutRef = useRef<NodeJS.Timeout>();
 
@@ -93,15 +101,16 @@ export function SendForm() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    formData.set('senderName', userName);
     
     if (useRealtime) {
         startRealtimeTransition(async () => {
-            const { sessionId } = await createRealtimeSession();
+            const { sessionId } = await createRealtimeSession(userName);
             // We don't need to update content right away, auto-save will handle it
             setActiveRealtimeSession(sessionId);
         });
     } else {
-        const formData = new FormData(event.currentTarget);
         if (file) {
             formData.set('file', file);
         }

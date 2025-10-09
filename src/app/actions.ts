@@ -19,14 +19,19 @@ interface SendState {
 
 const sessionStore = new Map<
   string,
-  {status: 'pending' | 'connected'; content?: SharedContent; messages: ChatMessage[]; expiresAt: number}
+  {status: 'pending' | 'connected'; content?: SharedContent; messages: ChatMessage[]; expiresAt: number; senderName: string}
 >();
 const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
+
+// Reward system store
+const userPointsStore = new Map<string, number>();
+
 
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
   const text = formData.get('text') as string;
   const file = formData.get('file') as File;
   const useRealtime = formData.get('useRealtime') === 'true';
+  const senderName = formData.get('senderName') as string;
 
   if (useRealtime) {
       const sessionId = nanoid(8);
@@ -34,7 +39,8 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
           status: 'pending',
           messages: [],
           expiresAt: Date.now() + EXPIRY_DURATION,
-          content: { type: 'text', content: text }
+          content: { type: 'text', content: text, senderName: senderName || 'Anonymous' },
+          senderName: senderName || 'Anonymous'
       });
       return { id: sessionId, isRealtime: true };
   }
@@ -48,17 +54,18 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
     const textContent = formData.get('text') as string;
 
     if (file && file.size > 0) {
-      const buffer = await file.arrayBuffer();
       contentToStore = {
         type: 'file',
         content: Buffer.from(buffer).toString('base64'),
         filename: file.name,
         mimetype: file.type,
+        senderName: senderName || 'Anonymous'
       };
     } else {
       contentToStore = {
         type: 'text',
         content: textContent,
+        senderName: senderName || 'Anonymous'
       };
     }
 
@@ -179,13 +186,14 @@ interface CreateRealtimeSessionOutput {
   sessionId: string;
 }
 
-export async function createRealtimeSession(): Promise<CreateRealtimeSessionOutput> {
+export async function createRealtimeSession(senderName: string): Promise<CreateRealtimeSessionOutput> {
     const sessionId = nanoid(8);
     sessionStore.set(sessionId, {
         status: 'pending',
         messages: [],
         expiresAt: Date.now() + EXPIRY_DURATION,
-        content: { type: 'text', content: ''} // Initialize with empty text content
+        content: { type: 'text', content: '', senderName: senderName || 'Anonymous' }, // Initialize with empty text content
+        senderName: senderName || 'Anonymous'
     });
     return { sessionId };
 }
@@ -200,7 +208,7 @@ export async function updateRealtimeContent(sessionId: string, text: string): Pr
         return {success: false, error: 'Session has expired.'};
     }
     
-    session.content = { type: 'text', content: text };
+    session.content = { ...session.content!, content: text };
     if (session.status === 'pending') {
         session.status = 'connected';
     }
@@ -219,4 +227,19 @@ export async function sendRealtimeChatMessage(sessionId: string, text: string, s
     }
     session.messages.push({ sender, text, timestamp: Date.now() });
     return {success: true};
+}
+
+// Reward System Actions
+export async function awardPoint(senderName: string): Promise<{success: boolean; newScore?: number}> {
+    if (!senderName) {
+        return { success: false };
+    }
+    const currentPoints = userPointsStore.get(senderName) || 0;
+    const newPoints = currentPoints + 1;
+    userPointsStore.set(senderName, newPoints);
+    return { success: true, newScore: newPoints };
+}
+
+export async function getUserPoints(userName: string): Promise<{points: number}> {
+    return { points: userPointsStore.get(userName) || 0 };
 }
