@@ -43,6 +43,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <div className="flex items-center justify-center gap-3 mb-6">
              <CollabNotesLogo className="h-12 w-auto text-primary" />
+             <h1 className="text-3xl font-bold tracking-tight">Collab Notes</h1>
           </div>
           <Card className="shadow-lg">
             <CardHeader>
