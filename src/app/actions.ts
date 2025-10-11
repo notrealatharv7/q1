@@ -101,12 +101,12 @@ const NANOID_REGEX = /^[a-zA-Z0-9_-]{8}$/;
 
 export async function receiveContent(id: string, userName?: string): Promise<ReceiveResult> {
     const trimmedId = id.trim();
-  if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
-    return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
-  }
-  try {
+    if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
+        return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
+    }
+
     // Check realtime sessions first
-    if(sessionStore.has(trimmedId)) {
+    if (sessionStore.has(trimmedId)) {
         const session = sessionStore.get(trimmedId)!;
         if (Date.now() > session.expiresAt) {
             sessionStore.delete(trimmedId);
@@ -116,23 +116,25 @@ export async function receiveContent(id: string, userName?: string): Promise<Rec
         if (userName) {
             session.members.add(userName);
         }
-        
-        if(session.status === 'pending') {
+
+        if (session.status === 'pending') {
             session.status = 'connected';
         }
-        return {data: session.content, messages: session.messages};
+        
+        // Return session data, even if content is currently empty
+        return { data: session.content, messages: session.messages };
     }
       
-    const data = await storageProvider.getContent(trimmedId);
-
-    if (!data) {
-      return { error: 'Content not found or has expired.' };
+    // Fallback to check persistent storage
+    try {
+        const data = await storageProvider.getContent(trimmedId);
+        if (!data) {
+            return { error: 'Content not found or has expired.' };
+        }
+        return { data };
+    } catch (e) {
+        return { error: 'An unexpected error occurred.' };
     }
-
-    return { data };
-  } catch (e) {
-    return { error: 'An unexpected error occurred.' };
-  }
 }
 
 interface AuthResult {
