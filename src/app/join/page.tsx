@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,7 +11,6 @@ import { Loader2, LogIn } from 'lucide-react';
 import { Header } from '@/components/header';
 import { Label } from '@/components/ui/label';
 import { joinSession } from '../actions';
-import { useEffect } from 'react';
 
 export default function JoinPage() {
   const [sessionCode, setSessionCode] = useState('');
@@ -101,3 +100,5 @@ export default function JoinPage() {
     </div>
   );
 }
+
+    

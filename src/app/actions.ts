@@ -240,13 +240,20 @@ export async function getUserPoints(userName: string): Promise<{points: number}>
 
 export async function joinSession(sessionId: string): Promise<{success: boolean; error?: string}> {
     const trimmedId = sessionId.trim();
-    if (!trimmedId || !NANOID_REGEX.test(trimmedId) || !sessionStore.has(trimmedId)) {
-        return { success: false, error: 'Invalid session code. Please check the code and try again.' };
+    if (!trimmedId || !NANOID_REGEX.test(trimmedId)) {
+        return { success: false, error: 'Invalid session code format. Please check the code and try again.' };
     }
-    const session = sessionStore.get(trimmedId)!;
+    
+    const session = sessionStore.get(trimmedId);
+    if (!session) {
+        return { success: false, error: 'Session not found. Please check the code and try again.' };
+    }
+
     if (Date.now() > session.expiresAt) {
         sessionStore.delete(trimmedId);
         return { success: false, error: 'This session has expired.' };
     }
     return { success: true };
 }
+
+    
