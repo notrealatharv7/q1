@@ -41,7 +41,7 @@ export function ContentDisplay({ content, isEditable = false, onContentChange }:
             <div>
                 <CardTitle>Shared Content</CardTitle>
                 {content.type === 'file' && <CardDescription>Your shared file is ready for download.</CardDescription>}
-                 <CardDescription>Shared by: {content.senderName}</CardDescription>
+                 <CardDescription>Shared by: {content.senderName || 'Unknown'}</CardDescription>
             </div>
             {isEditable && content.type === 'text' && (
                 <div className="flex items-center gap-2 text-muted-foreground text-sm">
@@ -58,12 +58,17 @@ export function ContentDisplay({ content, isEditable = false, onContentChange }:
                     className="h-64 resize-none font-code bg-background"
                     value={content.content}
                     onChange={(e) => onContentChange?.(e.target.value)}
+                    placeholder="The teacher can start typing here..."
                 />
             ) : (
-                <pre className="p-4 rounded-md bg-background overflow-x-auto">
-                    <code className="font-code text-sm">
-                    {content.content}
-                    </code>
+                <pre className="p-4 rounded-md bg-background overflow-x-auto min-h-[18rem] flex items-center justify-center text-muted-foreground">
+                    {content.content ? (
+                        <code className="font-code text-sm">
+                            {content.content}
+                        </code>
+                    ) : (
+                        <span>Waiting for the teacher to share content...</span>
+                    )}
                 </pre>
             )
         ) : (

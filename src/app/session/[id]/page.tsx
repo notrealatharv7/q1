@@ -34,6 +34,7 @@ export default function SessionPage() {
   const [isAutoSaving, startAutoSaveTransition] = useTransition();
 
   const [result, setResult] = useState<ReceiveResult | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   
   const params = useParams();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -71,6 +72,7 @@ export default function SessionPage() {
     startPollingTransition(async () => {
         const name = sessionStorage.getItem('userName');
         const res = await receiveContent(sessionId, name || undefined);
+        setIsLoading(false);
 
         if (res.error) {
             setResult({ error: res.error });
@@ -158,20 +160,23 @@ export default function SessionPage() {
   };
 
   const handleShare = () => {
-     const shareUrl = `${window.location.origin}/join#${id}`;
+     const shareUrl = `${window.location.origin}/join`;
      navigator.clipboard.writeText(shareUrl);
      toast({
       title: 'Share Link Copied!',
-      description: 'A link to join this session has been copied to your clipboard.',
+      description: 'A link for students to join has been copied. They will need the session code.',
     });
   }
 
-  if (!isClient) {
+  if (!isClient || isLoading) {
      return (
         <div className="flex flex-col min-h-dvh bg-background font-body">
             <Header />
             <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <div className="flex items-center text-muted-foreground">
+                    <Loader2 className="mr-2 h-6 w-6 animate-spin" />
+                    <p>Loading session...</p>
+                </div>
             </main>
         </div>
     );
@@ -200,8 +205,7 @@ export default function SessionPage() {
             <Header />
             <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="flex items-center text-muted-foreground">
-                    <Loader2 className="mr-2 h-6 w-6 animate-spin" />
-                    <p>Loading session...</p>
+                    <p>Waiting for content...</p>
                 </div>
             </main>
         </div>

@@ -116,17 +116,11 @@ export async function receiveContent(id: string, userName?: string): Promise<Rec
         if (userName) {
             session.members.add(userName);
         }
-        if (session.content) {
-             if(session.status === 'pending') {
-                session.status = 'connected';
-            }
-            return {data: session.content, messages: session.messages};
-        }
-        // User has joined, mark as connected to allow chat
+        
         if(session.status === 'pending') {
             session.status = 'connected';
         }
-          return {messages: session.messages}; // Still pending content, but can chat
+        return {data: session.content, messages: session.messages};
     }
       
     const data = await storageProvider.getContent(trimmedId);
@@ -255,5 +249,3 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
     }
     return { success: true };
 }
-
-    
