@@ -1,15 +1,19 @@
+
 'use client';
 
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, Pencil } from 'lucide-react';
 import type { SharedContent } from '@/lib/database';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Textarea } from './ui/textarea';
 
 interface ContentDisplayProps {
   content: SharedContent;
+  isEditable?: boolean;
+  onContentChange?: (newContent: string) => void;
 }
 
-export function ContentDisplay({ content }: ContentDisplayProps) {
+export function ContentDisplay({ content, isEditable = false, onContentChange }: ContentDisplayProps) {
 
   const handleDownload = () => {
     if (content.type !== 'file' || !content.content) return;
@@ -33,16 +37,35 @@ export function ContentDisplay({ content }: ContentDisplayProps) {
   return (
     <Card className="bg-secondary">
       <CardHeader>
-        <CardTitle>Shared Content</CardTitle>
-        {content.type === 'file' && <CardDescription>Your shared file is ready for download.</CardDescription>}
+        <div className="flex items-center justify-between">
+            <div>
+                <CardTitle>Shared Content</CardTitle>
+                {content.type === 'file' && <CardDescription>Your shared file is ready for download.</CardDescription>}
+                 <CardDescription>Shared by: {content.senderName}</CardDescription>
+            </div>
+            {isEditable && content.type === 'text' && (
+                <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                    <Pencil className="h-4 w-4" />
+                    <span>You can edit this content.</span>
+                </div>
+            )}
+        </div>
       </CardHeader>
       <CardContent>
         {content.type === 'text' ? (
-           <pre className="p-4 rounded-md bg-background overflow-x-auto">
-            <code className="font-code text-sm">
-              {content.content}
-            </code>
-          </pre>
+            isEditable ? (
+                <Textarea 
+                    className="h-64 resize-none font-code bg-background"
+                    value={content.content}
+                    onChange={(e) => onContentChange?.(e.target.value)}
+                />
+            ) : (
+                <pre className="p-4 rounded-md bg-background overflow-x-auto">
+                    <code className="font-code text-sm">
+                    {content.content}
+                    </code>
+                </pre>
+            )
         ) : (
           <div className="flex items-center justify-between rounded-lg border bg-background p-4">
             <div className="flex items-center gap-3">

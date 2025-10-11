@@ -1,0 +1,262 @@
+
+'use client';
+
+import { useState, useTransition, useEffect, useRef } from 'react';
+import { Loader2, Award, Copy, Share2 } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+
+import { receiveContent, awardPoint, updateRealtimeContent } from '@/app/actions';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ContentDisplay } from '@/components/content-display';
+import type { SharedContent } from '@/lib/database';
+import { ChatBox } from '@/components/chat-box';
+import { useToast } from '@/hooks/use-toast';
+import { Header } from '@/components/header';
+
+interface ChatMessage {
+  sender: 'user' | 'peer';
+  text: string;
+  timestamp: number;
+  senderName: string;
+}
+
+
+interface ReceiveResult {
+  data?: SharedContent;
+  messages?: ChatMessage[];
+  error?: string;
+}
+
+export default function SessionPage() {
+  const [isPolling, startPollingTransition] = useTransition();
+  const [isAwarding, startAwardingTransition] = useTransition();
+  const [isAutoSaving, startAutoSaveTransition] = useTransition();
+
+  const [result, setResult] = useState<ReceiveResult | null>(null);
+  
+  const params = useParams();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  
+  const pollIntervalRef = useRef<NodeJS.Timeout>();
+  const autoSaveTimeoutRef = useRef<NodeJS.Timeout>();
+
+  const [rewarded, setRewarded] = useState(new Set<string>());
+  const { toast } = useToast();
+  const router = useRouter();
+
+  const [userName, setUserName] = useState('');
+  const [userRole, setUserRole] = useState('');
+  const [isClient, setIsClient] = useState(false);
+  const [textContent, setTextContent] = useState('');
+
+  const isTeacher = userRole === 'teacher';
+
+  useEffect(() => {
+    const isAuthenticated = sessionStorage.getItem('isAuthenticated');
+    const name = sessionStorage.getItem('userName');
+    const role = sessionStorage.getItem('userRole');
+
+    if (isAuthenticated !== 'true' || !name || !role) {
+      router.replace('/');
+      return;
+    }
+    
+    setUserName(name);
+    setUserRole(role);
+    setIsClient(true);
+  }, [router]);
+  
+  const fetchContent = (sessionId: string) => {
+    startPollingTransition(async () => {
+        const name = sessionStorage.getItem('userName');
+        const res = await receiveContent(sessionId, name || undefined);
+
+        if (res.error) {
+            setResult({ error: res.error });
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+            }
+            return;
+        }
+
+        setResult(prevResult => {
+            if (JSON.stringify(prevResult?.data) !== JSON.stringify(res.data)) {
+                if (res.data?.type === 'text') {
+                    setTextContent(res.data.content);
+                }
+            }
+            return res;
+        });
+
+        // Start polling if it's a realtime session and polling is not already active
+        if (!res.error && !pollIntervalRef.current) {
+          pollIntervalRef.current = setInterval(() => fetchContent(sessionId), 3000);
+        }
+    });
+  }
+
+  // Initial fetch
+  useEffect(() => {
+    if (isClient && id) {
+      fetchContent(id);
+    }
+    return () => {
+        if(pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+        }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isClient, id]);
+
+  // Auto-save logic for teacher
+  useEffect(() => {
+    if (isTeacher && result?.data?.type === 'text') {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+      autoSaveTimeoutRef.current = setTimeout(() => {
+        startAutoSaveTransition(async () => {
+          await updateRealtimeContent(id, textContent);
+        });
+      }, 1000);
+    }
+     return () => {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
+    }
+  }, [textContent, id, isTeacher, result?.data?.type]);
+
+
+  const handleReward = () => {
+      if (!result?.data?.senderName || !id) return;
+      startAwardingTransition(async () => {
+        const res = await awardPoint(result.data.senderName);
+        if (res.success) {
+            setRewarded(prev => new Set(prev).add(id));
+            toast({
+                title: 'Success',
+                description: `You awarded 1 point to ${result.data?.senderName}.`,
+            });
+        } else {
+             toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Failed to award point.',
+            });
+        }
+      });
+  }
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(id);
+    toast({
+      title: 'Copied to clipboard!',
+      description: 'The session code has been copied.',
+    });
+  };
+
+  const handleShare = () => {
+     const shareUrl = `${window.location.origin}/join#${id}`;
+     navigator.clipboard.writeText(shareUrl);
+     toast({
+      title: 'Share Link Copied!',
+      description: 'A link to join this session has been copied to your clipboard.',
+    });
+  }
+
+  if (!isClient) {
+     return (
+        <div className="flex flex-col min-h-dvh bg-background font-body">
+            <Header />
+            <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </main>
+        </div>
+    );
+  }
+
+  if (result?.error) {
+    return (
+        <div className="flex flex-col min-h-dvh bg-background font-body">
+            <Header />
+            <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
+                 <Alert variant="destructive" className="w-full max-w-md">
+                    <AlertTitle>Session Error</AlertTitle>
+                    <AlertDescription>{result.error}</AlertDescription>
+                    <Button onClick={() => router.push(userRole === 'teacher' ? '/collab' : '/join')} className="mt-4">
+                       Go back
+                    </Button>
+                </Alert>
+            </main>
+        </div>
+    );
+  }
+
+  if (!result?.data) {
+     return (
+        <div className="flex flex-col min-h-dvh bg-background font-body">
+            <Header />
+            <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
+                <div className="flex items-center text-muted-foreground">
+                    <Loader2 className="mr-2 h-6 w-6 animate-spin" />
+                    <p>Loading session...</p>
+                </div>
+            </main>
+        </div>
+    );
+  }
+
+  const canReward = result?.data && id && !rewarded.has(id) && result.data.senderName !== userName;
+
+  return (
+    <div className="flex flex-col min-h-dvh bg-background font-body">
+      <Header />
+       <main className="flex-1 w-full container mx-auto px-4 py-8">
+         <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center">
+            <div>
+                <h1 className="text-2xl font-bold">Session Active</h1>
+                <div className="flex items-center gap-2 text-muted-foreground">
+                    <span>Session Code:</span>
+                    <span className="font-mono text-primary">{id}</span>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleCopy}>
+                        <Copy className="h-4 w-4" />
+                    </Button>
+                </div>
+            </div>
+             <Button onClick={handleShare}>
+                <Share2 className="mr-2 h-4 w-4" />
+                Share Session
+            </Button>
+        </div>
+
+        <div className="mt-6 space-y-6">
+            <ContentDisplay
+                content={{
+                    ...result.data,
+                    // Use the local textContent for editable display
+                    content: result.data.type === 'text' ? textContent : result.data.content,
+                }}
+                isEditable={isTeacher && result.data.type === 'text'}
+                onContentChange={setTextContent}
+            />
+
+            {canReward && (
+            <Button onClick={handleReward} disabled={isAwarding} className="w-full">
+                {isAwarding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Award className="mr-2 h-5 w-5" />}
+                Reward Sender (1 Point)
+            </Button>
+            )}
+            
+            <ChatBox
+                sessionId={id}
+                userName={userName}
+                initialMessages={result?.messages}
+                creatorName={result.data.senderName}
+            />
+        </div>
+       </main>
+    </div>
+  );
+}

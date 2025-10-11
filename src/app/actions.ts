@@ -9,6 +9,7 @@ interface ChatMessage {
     sender: 'user' | 'peer';
     text: string;
     timestamp: number;
+    senderName: string;
 }
 
 interface SendState {
@@ -17,9 +18,18 @@ interface SendState {
   isRealtime?: boolean;
 }
 
+// Session store now handles multiple rooms, each with its own content, messages, and members.
 const sessionStore = new Map<
   string,
-  {status: 'pending' | 'connected'; content?: SharedContent; messages: ChatMessage[]; expiresAt: number; senderName: string}
+  {
+    status: 'pending' | 'connected';
+    content?: SharedContent;
+    messages: ChatMessage[];
+    expiresAt: number;
+    // Keep track of the original creator and members who have joined
+    creatorName: string;
+    members: Set<string>;
+  }
 >();
 const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
 
@@ -40,7 +50,8 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
           messages: [],
           expiresAt: Date.now() + EXPIRY_DURATION,
           content: { type: 'text', content: text, senderName: senderName || 'Anonymous' },
-          senderName: senderName || 'Anonymous'
+          creatorName: senderName || 'Anonymous',
+          members: new Set([senderName || 'Anonymous'])
       });
       return { id: sessionId, isRealtime: true };
   }
@@ -54,6 +65,7 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
     const textContent = formData.get('text') as string;
 
     if (file && file.size > 0) {
+      const buffer = await file.arrayBuffer();
       contentToStore = {
         type: 'file',
         content: Buffer.from(buffer).toString('base64'),
@@ -87,7 +99,7 @@ interface ReceiveResult {
 
 const NANOID_REGEX = /^[a-zA-Z0-9_-]{8}$/;
 
-export async function receiveContent(id: string): Promise<ReceiveResult> {
+export async function receiveContent(id: string, userName?: string): Promise<ReceiveResult> {
     const trimmedId = id.trim();
   if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
     return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
@@ -99,6 +111,10 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
         if (Date.now() > session.expiresAt) {
             sessionStore.delete(trimmedId);
             return { error: 'Content not found or has expired.' };
+        }
+        // If a user joins, add them to the members list
+        if (userName) {
+            session.members.add(userName);
         }
         if (session.content) {
              if(session.status === 'pending') {
@@ -130,13 +146,16 @@ interface AuthResult {
     error?: string;
 }
 
-const VALID_CODES = ['TEACHER123', 'STUDENT456'];
+// Separate codes for teachers and students
+const TEACHER_CODES = ['TEACHER123'];
+const STUDENT_CODES = ['STUDENT456'];
 
-export async function authenticateWithCode(code: string): Promise<AuthResult> {
-    if (VALID_CODES.includes(code.trim())) {
+export async function authenticateWithCode(code: string, role: 'teacher' | 'student'): Promise<AuthResult> {
+    const validCodes = role === 'teacher' ? TEACHER_CODES : STUDENT_CODES;
+    if (validCodes.includes(code.trim())) {
         return { success: true };
     } else {
-        return { success: false, error: 'The code you entered is invalid.' };
+        return { success: false, error: 'The code you entered is invalid for your role.' };
     }
 }
 
@@ -152,35 +171,6 @@ export async function getChatMessages(sessionId: string): Promise<{messages?: Ch
     return { messages: session.messages };
 }
 
-
-// Public Chat
-interface PublicMessage {
-    sender: string;
-    text: string;
-    timestamp: number;
-}
-const publicChatStore: PublicMessage[] = [];
-
-export async function sendPublicChatMessage(sender: string, message: string): Promise<{success: boolean}> {
-    if (message.trim() && sender.trim()) {
-        publicChatStore.push({
-            sender,
-            text: message,
-            timestamp: Date.now(),
-        });
-        // Keep only the last 100 messages
-        if (publicChatStore.length > 100) {
-            publicChatStore.shift();
-        }
-    }
-    return {success: true};
-}
-
-export async function getPublicChatMessages(): Promise<{messages: PublicMessage[]}> {
-    return { messages: publicChatStore };
-}
-
-
 // Real-time session creation
 interface CreateRealtimeSessionOutput {
   sessionId: string;
@@ -192,8 +182,10 @@ export async function createRealtimeSession(senderName: string): Promise<CreateR
         status: 'pending',
         messages: [],
         expiresAt: Date.now() + EXPIRY_DURATION,
-        content: { type: 'text', content: '', senderName: senderName || 'Anonymous' }, // Initialize with empty text content
-        senderName: senderName || 'Anonymous'
+        // Start with empty content, can be updated later
+        content: { type: 'text', content: '', senderName: senderName }, 
+        creatorName: senderName,
+        members: new Set([senderName])
     });
     return { sessionId };
 }
@@ -216,7 +208,7 @@ export async function updateRealtimeContent(sessionId: string, text: string): Pr
     return {success: true};
 }
 
-export async function sendRealtimeChatMessage(sessionId: string, text: string, sender: 'user' | 'peer'): Promise<{success: boolean, error?: string}> {
+export async function sendRealtimeChatMessage(sessionId: string, text: string, senderName: string): Promise<{success: boolean, error?: string}> {
     if (!sessionStore.has(sessionId)) {
         return {success: false, error: 'Session not found.'};
     }
@@ -225,7 +217,9 @@ export async function sendRealtimeChatMessage(sessionId: string, text: string, s
         sessionStore.delete(sessionId);
         return {success: false, error: 'Session has expired.'};
     }
-    session.messages.push({ sender, text, timestamp: Date.now() });
+    // Differentiate between the creator ('user') and others ('peer')
+    const senderType = session.creatorName === senderName ? 'user' : 'peer';
+    session.messages.push({ sender: senderType, text, timestamp: Date.now(), senderName });
     return {success: true};
 }
 
@@ -242,4 +236,17 @@ export async function awardPoint(senderName: string): Promise<{success: boolean;
 
 export async function getUserPoints(userName: string): Promise<{points: number}> {
     return { points: userPointsStore.get(userName) || 0 };
+}
+
+export async function joinSession(sessionId: string): Promise<{success: boolean; error?: string}> {
+    const trimmedId = sessionId.trim();
+    if (!trimmedId || !NANOID_REGEX.test(trimmedId) || !sessionStore.has(trimmedId)) {
+        return { success: false, error: 'Invalid session code. Please check the code and try again.' };
+    }
+    const session = sessionStore.get(trimmedId)!;
+    if (Date.now() > session.expiresAt) {
+        sessionStore.delete(trimmedId);
+        return { success: false, error: 'This session has expired.' };
+    }
+    return { success: true };
 }

@@ -11,10 +11,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Link, Loader2 } from 'lucide-react';
 import { authenticateWithCode } from './actions';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 export default function LoginPage() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [role, setRole] = useState<'teacher' | 'student'>('student');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -27,11 +29,12 @@ export default function LoginPage() {
     }
     setError(null);
     startTransition(async () => {
-      const result = await authenticateWithCode(code);
+      const result = await authenticateWithCode(code, role);
       if (result.success) {
         sessionStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('userName', name);
-        router.push('/collab');
+        sessionStorage.setItem('userRole', role);
+        router.push(role === 'teacher' ? '/collab' : '/join');
       } else {
         setError(result.error || 'An unknown error occurred.');
       }
@@ -48,10 +51,39 @@ export default function LoginPage() {
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Join Collaboration</CardTitle>
-              <CardDescription>Enter your name and the access code to continue.</CardDescription>
+              <CardDescription>Select your role, enter your name, and use the access code.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-4">
+                 <div className="space-y-3">
+                    <Label>I am a...</Label>
+                    <RadioGroup
+                        defaultValue="student"
+                        className="grid grid-cols-2 gap-4"
+                        value={role}
+                        onValueChange={(value: 'teacher' | 'student') => setRole(value)}
+                        disabled={isPending}
+                    >
+                        <div>
+                            <RadioGroupItem value="student" id="student" className="peer sr-only" />
+                            <Label
+                                htmlFor="student"
+                                className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                            >
+                                Student
+                            </Label>
+                        </div>
+                         <div>
+                            <RadioGroupItem value="teacher" id="teacher" className="peer sr-only" />
+                            <Label
+                                htmlFor="teacher"
+                                className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary"
+                            >
+                                Teacher
+                            </Label>
+                        </div>
+                    </RadioGroup>
+                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="name">Your Name</Label>
                   <Input
@@ -69,7 +101,7 @@ export default function LoginPage() {
                   <Input
                       id="code"
                       name="code"
-                      placeholder="Enter your code"
+                      placeholder="Enter access code"
                       className="font-mono text-lg h-12"
                       value={code}
                       onChange={(e) => setCode(e.target.value)}

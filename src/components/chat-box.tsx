@@ -9,31 +9,36 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/card';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { Badge } from './ui/badge';
 
 interface ChatMessage {
   sender: 'user' | 'peer';
   text: string;
   timestamp: number;
+  senderName: string;
 }
 
 interface ChatBoxProps {
   sessionId: string;
-  sender: 'user' | 'peer';
+  userName: string;
   initialMessages?: ChatMessage[];
+  creatorName: string;
 }
 
-export function ChatBox({ sessionId, sender, initialMessages = [] }: ChatBoxProps) {
+export function ChatBox({ sessionId, userName, initialMessages = [], creatorName }: ChatBoxProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [isSending, startSendingTransition] = useTransition();
   const [isPolling, startPollingTransition] = useTransition();
   const pollIntervalRef = useRef<NodeJS.Timeout>();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
-
+  
   const fetchMessages = () => {
     startPollingTransition(async () => {
       const res = await getChatMessages(sessionId);
       if (res.messages) {
-        setMessages(res.messages);
+        if (res.messages.length > messages.length) {
+            setMessages(res.messages);
+        }
       }
       if (res.error) {
         clearInterval(pollIntervalRef.current);
@@ -44,7 +49,8 @@ export function ChatBox({ sessionId, sender, initialMessages = [] }: ChatBoxProp
   useEffect(() => {
     pollIntervalRef.current = setInterval(fetchMessages, 3000);
     return () => clearInterval(pollIntervalRef.current);
-  }, [sessionId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, messages.length]);
 
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -63,9 +69,11 @@ export function ChatBox({ sessionId, sender, initialMessages = [] }: ChatBoxProp
 
     (e.currentTarget as HTMLFormElement).reset();
 
+    const senderType = creatorName === userName ? 'user' : 'peer';
+
     startSendingTransition(async () => {
-      setMessages((prev) => [...prev, { sender, text, timestamp: Date.now() }]);
-      await sendRealtimeChatMessage(sessionId, text, sender);
+      setMessages((prev) => [...prev, { sender: senderType, text, timestamp: Date.now(), senderName: userName }]);
+      await sendRealtimeChatMessage(sessionId, text, userName);
       fetchMessages(); // Fetch immediately after sending
     });
   };
@@ -73,7 +81,7 @@ export function ChatBox({ sessionId, sender, initialMessages = [] }: ChatBoxProp
   return (
     <Card className="mt-6">
       <CardHeader>
-        <CardTitle>Chat</CardTitle>
+        <CardTitle>Session Chat</CardTitle>
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-64 pr-4" ref={scrollAreaRef}>
@@ -82,19 +90,23 @@ export function ChatBox({ sessionId, sender, initialMessages = [] }: ChatBoxProp
               <div
                 key={index}
                 className={cn(
-                  'flex items-end gap-2',
-                  msg.sender === sender ? 'justify-end' : 'justify-start'
+                  'flex flex-col gap-1',
+                  msg.senderName === userName ? 'items-end' : 'items-start'
                 )}
               >
-                <div
+                 <div
                   className={cn(
                     'max-w-xs rounded-lg p-3',
-                    msg.sender === sender
+                    msg.senderName === userName
                       ? 'bg-primary text-primary-foreground'
                       : 'bg-muted'
                   )}
                 >
                   <p className="text-sm">{msg.text}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{msg.senderName}</span>
+                    {msg.senderName === creatorName && <Badge variant="secondary">Teacher</Badge>}
                 </div>
               </div>
             ))}
