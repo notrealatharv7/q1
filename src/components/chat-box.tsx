@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Loader2, Send } from 'lucide-react';
-import { getChatMessages, sendRealtimeChatMessage } from '@/app/actions';
+import { getSessionState, sendRealtimeChatMessage } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/card';
@@ -34,13 +34,13 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
   
   const fetchMessages = () => {
     startPollingTransition(async () => {
-      const res = await getChatMessages(sessionId);
+      const res = await getSessionState(sessionId);
       if (res.messages) {
         if (res.messages.length > messages.length) {
             setMessages(res.messages);
         }
       }
-      if (res.error) {
+      if (res.error && pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
       }
     });
@@ -48,7 +48,11 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
 
   useEffect(() => {
     pollIntervalRef.current = setInterval(fetchMessages, 3000);
-    return () => clearInterval(pollIntervalRef.current);
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current)
+      }
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, messages.length]);
 

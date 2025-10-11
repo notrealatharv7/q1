@@ -5,7 +5,7 @@ import { useState, useTransition, useEffect, useRef } from 'react';
 import { Loader2, Award, Copy, Share2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
-import { receiveContent, awardPoint, updateRealtimeContent } from '@/app/actions';
+import { getSessionState, awardPoint, updateRealtimeContent } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ContentDisplay } from '@/components/content-display';
@@ -71,7 +71,7 @@ export default function SessionPage() {
   const fetchContent = (sessionId: string) => {
     startPollingTransition(async () => {
         const name = sessionStorage.getItem('userName');
-        const res = await receiveContent(sessionId, name || undefined);
+        const res = await getSessionState(sessionId, name || undefined);
         setIsLoading(false);
 
         if (res.error) {
@@ -128,7 +128,7 @@ export default function SessionPage() {
         clearTimeout(autoSaveTimeoutRef.current);
       }
     }
-  }, [textContent, id, isTeacher, result?.data?.type]);
+  }, [textContent, id, isTeacher, result?.data?.type, startAutoSaveTransition]);
 
 
   const handleReward = () => {

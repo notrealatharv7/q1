@@ -99,7 +99,7 @@ interface ReceiveResult {
 
 const NANOID_REGEX = /^[a-zA-Z0-9_-]{8}$/;
 
-export async function receiveContent(id: string, userName?: string): Promise<ReceiveResult> {
+export async function receiveContent(id: string): Promise<ReceiveResult> {
     const trimmedId = id.trim();
     if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
         return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
@@ -112,16 +112,7 @@ export async function receiveContent(id: string, userName?: string): Promise<Rec
             sessionStore.delete(trimmedId);
             return { error: 'Content not found or has expired.' };
         }
-        // If a user joins, add them to the members list
-        if (userName) {
-            session.members.add(userName);
-        }
-
-        if (session.status === 'pending') {
-            session.status = 'connected';
-        }
         
-        // Return session data, even if content is currently empty
         return { data: session.content, messages: session.messages };
     }
       
@@ -153,18 +144,6 @@ export async function authenticateWithCode(code: string, role: 'teacher' | 'stud
     } else {
         return { success: false, error: 'The code you entered is invalid for your role.' };
     }
-}
-
-export async function getChatMessages(sessionId: string): Promise<{messages?: ChatMessage[], error?: string}> {
-    if (!sessionStore.has(sessionId)) {
-        return { error: 'Session not found.' };
-    }
-    const session = sessionStore.get(sessionId)!;
-    if (Date.now() > session.expiresAt) {
-        sessionStore.delete(sessionId);
-        return { error: 'Session has expired.' };
-    }
-    return { messages: session.messages };
 }
 
 // Real-time session creation
@@ -250,4 +229,29 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
         return { success: false, error: 'This session has expired.' };
     }
     return { success: true };
+}
+
+export async function getSessionState(sessionId: string, userName?: string): Promise<ReceiveResult> {
+    const session = sessionStore.get(sessionId);
+
+    if (!session) {
+        return { error: 'Session not found or has expired.' };
+    }
+
+    if (Date.now() > session.expiresAt) {
+        sessionStore.delete(sessionId);
+        return { error: 'Session not found or has expired.' };
+    }
+
+    if (userName) {
+        session.members.add(userName);
+    }
+     if (session.status === 'pending') {
+        session.status = 'connected';
+    }
+
+    return {
+        data: session.content,
+        messages: session.messages,
+    };
 }
