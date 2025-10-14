@@ -39,6 +39,19 @@ export interface StorageProvider {
    * @returns A promise that resolves to the content, or null if not found or expired.
    */
   getContent(id: string): Promise<SharedContent | null>;
+
+  /**
+   * Sets the student access code.
+   * @param code The new access code.
+   * @returns A promise that resolves when the code is set.
+   */
+  setAccessCode(code: string): Promise<void>;
+
+  /**
+   * Retrieves the student access code.
+   * @returns A promise that resolves to the current access code.
+   */
+  getAccessCode(): Promise<string>;
 }
 
 // --- In-Memory Storage Implementation (Default) ---
@@ -46,6 +59,7 @@ export interface StorageProvider {
 
 class InMemoryStorage implements StorageProvider {
   private storage = new Map<string, StoredItem>();
+  private studentAccessCode = 'STUDENT456'; // Default initial code
 
   constructor() {
     // Periodically clean up expired items.
@@ -85,6 +99,14 @@ class InMemoryStorage implements StorageProvider {
       mimetype: item.mimetype,
       senderName: item.senderName,
     };
+  }
+
+  async setAccessCode(code: string): Promise<void> {
+    this.studentAccessCode = code;
+  }
+
+  async getAccessCode(): Promise<string> {
+    return this.studentAccessCode;
   }
 }
 

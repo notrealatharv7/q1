@@ -36,9 +36,6 @@ const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
 // Reward system store
 const userPointsStore = new Map<string, number>();
 
-// This will now be the single source of truth for the student access code.
-let studentAccessCode = 'STUDENT456';
-
 
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
   const text = formData.get('text') as string;
@@ -142,7 +139,8 @@ export async function authenticateWithCode(code: string, role: 'teacher' | 'stud
         // Teacher authentication is now handled by Firebase.
         return { success: false, error: 'Teacher login requires signing in with Google.' };
     }
-
+    
+    const studentAccessCode = await storageProvider.getAccessCode();
     if (code.trim() === studentAccessCode) {
         return { success: true };
     } else {
@@ -264,9 +262,8 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
 // --- Access Code Management Actions ---
 
 export async function getAccessCode(): Promise<{ code: string }> {
-    // In a real app, you'd check if the user is a teacher here.
-    // For now, we assume this is only called from the teacher dashboard.
-    return { code: studentAccessCode };
+    const code = await storageProvider.getAccessCode();
+    return { code };
 }
 
 interface UpdateCodeState {
@@ -282,11 +279,10 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
         return { error: 'Access code must be at least 4 characters long.' };
     }
     
-    // Again, you would verify the user's teacher role here in a real app.
-    studentAccessCode = newCode.trim();
+    const trimmedCode = newCode.trim();
+    await storageProvider.setAccessCode(trimmedCode);
     
-    // Revalidate the path to ensure any cached data is updated if needed, though not strictly necessary here.
     revalidatePath('/collab'); 
     
-    return { success: true, newCode: studentAccessCode };
+    return { success: true, newCode: trimmedCode };
 }
