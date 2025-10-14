@@ -7,7 +7,7 @@ import { updateAccessCode, getAccessCode } from '@/app/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Loader2, KeyRound, RefreshCw } from 'lucide-react';
+import { Loader2, KeyRound, RefreshCw, Copy } from 'lucide-react';
 import { Label } from './ui/label';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
@@ -45,6 +45,15 @@ export function ManageAccessCodeCard() {
         }
     }, [state, toast]);
 
+    const handleCopy = () => {
+        if (currentCode === 'Loading...') return;
+        navigator.clipboard.writeText(currentCode);
+        toast({
+            title: 'Copied to clipboard!',
+            description: 'The access code has been copied.',
+        });
+    };
+
     return (
         <Card className="shadow-lg w-full max-w-md">
             <CardHeader>
@@ -57,9 +66,14 @@ export function ManageAccessCodeCard() {
                         <Label className="text-muted-foreground">Current Code</Label>
                         <p className="text-lg font-mono font-bold">{isFetching && currentCode === 'Loading...' ? <Loader2 className="h-4 w-4 animate-spin" /> : currentCode}</p>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={fetchCode} disabled={isFetching}>
-                        <RefreshCw className="h-4 w-4" />
-                    </Button>
+                    <div className="flex items-center">
+                        <Button variant="ghost" size="icon" onClick={fetchCode} disabled={isFetching}>
+                            <RefreshCw className="h-4 w-4" />
+                        </Button>
+                         <Button variant="ghost" size="icon" onClick={handleCopy} disabled={isFetching || currentCode === 'Loading...'}>
+                            <Copy className="h-4 w-4" />
+                        </Button>
+                    </div>
                 </div>
                  <form action={formAction} className="space-y-4" key={state.success ? 'form-reset' : 'form-initial'}>
                     <div className="space-y-2">
