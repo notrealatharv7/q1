@@ -1,8 +1,7 @@
 
 'use client';
 
-import { useEffect, useTransition, useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useEffect, useTransition, useState, useActionState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { updateAccessCode, getAccessCode } from '@/app/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +12,7 @@ import { Label } from './ui/label';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 export function ManageAccessCodeCard() {
-    const [state, formAction] = useFormState(updateAccessCode, { success: false });
+    const [state, formAction, isPending] = useActionState(updateAccessCode, { success: false });
     const [isFetching, startFetchingTransition] = useTransition();
     const { toast } = useToast();
     const [currentCode, setCurrentCode] = useState('Loading...');
@@ -71,6 +70,7 @@ export function ManageAccessCodeCard() {
                             placeholder="Enter new student code"
                             required
                             minLength={4}
+                            disabled={isPending}
                         />
                     </div>
                      {state.error && (
@@ -79,8 +79,8 @@ export function ManageAccessCodeCard() {
                             <AlertDescription>{state.error}</AlertDescription>
                         </Alert>
                     )}
-                    <Button type="submit" className="w-full">
-                        <KeyRound className="mr-2 h-4 w-4" />
+                    <Button type="submit" className="w-full" disabled={isPending}>
+                        {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}
                         Update Code
                     </Button>
                 </form>
