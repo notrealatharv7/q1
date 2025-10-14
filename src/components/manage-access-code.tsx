@@ -12,7 +12,7 @@ import { Label } from './ui/label';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 export function ManageAccessCodeCard() {
-    const [state, formAction, isPending] = useActionState(updateAccessCode, { success: false });
+    const [state, formAction, isPending] = useActionState(updateAccessCode, { success: false, error: undefined, newCode: undefined });
     const [isFetching, startFetchingTransition] = useTransition();
     const { toast } = useToast();
     const [currentCode, setCurrentCode] = useState('Loading...');
@@ -61,7 +61,7 @@ export function ManageAccessCodeCard() {
                         <RefreshCw className="h-4 w-4" />
                     </Button>
                 </div>
-                 <form action={formAction} className="space-y-4">
+                 <form action={formAction} className="space-y-4" key={state.success ? 'form-reset' : 'form-initial'}>
                     <div className="space-y-2">
                         <Label htmlFor="newCode">New Access Code</Label>
                         <Input
