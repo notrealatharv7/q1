@@ -1,19 +1,19 @@
 
 'use client';
 
-import { useState, useTransition, useEffect, useActionState } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, LogIn, Send, FileUp, ClipboardPaste } from 'lucide-react';
+import { Loader2, LogIn } from 'lucide-react';
 import { Header } from '@/components/header';
 import { Label } from '@/components/ui/label';
-import { joinSession, receiveContent, sendContent } from '../actions';
-import { Textarea } from '@/components/ui/textarea';
-import { useToast } from '@/hooks/use-toast';
+import { joinSession } from '../actions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SendContentForm } from '@/components/send-content-form';
+import { ReceiveContentForm } from '@/components/receive-content-form';
 
 
 function JoinSessionForm() {
@@ -72,118 +72,6 @@ function JoinSessionForm() {
     </Card>
   );
 }
-
-function SendContentForm({ userName }: { userName: string }) {
-    const [state, formAction] = useActionState(sendContent, {});
-    const [isPending, startTransition] = useTransition();
-    const { toast } = useToast();
-
-    useEffect(() => {
-        if (state.id && !state.error) {
-            toast({
-                title: 'Content Shared!',
-                description: `Your code is: ${state.id}`,
-            });
-        }
-        if (state.error) {
-             toast({
-                variant: 'destructive',
-                title: 'Share Failed',
-                description: state.error,
-            });
-        }
-    }, [state, toast]);
-
-    const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        startTransition(() => {
-            formAction(formData);
-        });
-        (event.currentTarget as HTMLFormElement).reset();
-    };
-
-    return (
-        <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Share Content</CardTitle>
-                <CardDescription>Share text or a file and get a unique code.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                 <form onSubmit={handleFormSubmit} className="space-y-4">
-                    <input type="hidden" name="senderName" value={userName} />
-                    <div className="grid w-full gap-2">
-                        <Textarea name="text" placeholder="Type your message here to share." disabled={isPending} />
-                        <Input id="file" name="file" type="file" disabled={isPending} />
-                    </div>
-                    <Button type="submit" className="w-full" disabled={isPending}>
-                        {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                        Get Share Code
-                    </Button>
-                </form>
-            </CardContent>
-        </Card>
-    );
-}
-
-function ReceiveContentForm() {
-    const [receiveId, setReceiveId] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [isPending, startTransition] = useTransition();
-    const router = useRouter();
-
-    const handleReceiveSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        setError(null);
-        if (!receiveId.trim()) {
-            setError('Please enter a code.');
-            return;
-        }
-        startTransition(async () => {
-            const result = await receiveContent(receiveId);
-            if (result.error) {
-                setError(result.error);
-            } else {
-                 router.push(`/session/${receiveId}`);
-            }
-        });
-    };
-    
-    return (
-         <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Receive Content</CardTitle>
-                <CardDescription>Enter a code to view shared content.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                 <form onSubmit={handleReceiveSubmit} className="space-y-4">
-                    <div className="space-y-2">
-                        <Label htmlFor="receive-code">Share Code</Label>
-                        <Input
-                        id="receive-code"
-                        placeholder="Enter 8-character code"
-                        value={receiveId}
-                        onChange={(e) => setReceiveId(e.target.value)}
-                        disabled={isPending}
-                        maxLength={8}
-                        />
-                    </div>
-                     {error && (
-                        <Alert variant="destructive">
-                            <AlertTitle>Error</AlertTitle>
-                            <AlertDescription>{error}</AlertDescription>
-                        </Alert>
-                    )}
-                    <Button type="submit" className="w-full" disabled={isPending}>
-                        {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ClipboardPaste className="mr-2 h-4 w-4" />}
-                        Get Content
-                    </Button>
-                </form>
-            </CardContent>
-        </Card>
-    );
-}
-
 
 export default function StudentDashboardPage() {
   const router = useRouter();
