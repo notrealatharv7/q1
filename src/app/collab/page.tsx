@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { createRealtimeSession } from '../actions';
+import { createSession } from '../actions';
 import { Loader2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +22,7 @@ function CreateSessionCard({ userName }: { userName: string }) {
     const handleCreateSession = () => {
         startCreatingTransition(async () => {
             try {
-                const { sessionId } = await createRealtimeSession(userName);
+                const { sessionId } = await createSession(userName);
                 router.push(`/session/${sessionId}`);
             } catch (error) {
                 toast({

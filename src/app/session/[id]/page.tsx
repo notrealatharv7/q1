@@ -5,7 +5,7 @@ import { useState, useTransition, useEffect, useRef } from 'react';
 import { Loader2, Award, Copy, Share2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
-import { getSessionState, awardPoint, updateRealtimeContent } from '@/app/actions';
+import { getSessionState, awardPoint, updateContent } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ContentDisplay } from '@/components/content-display';
@@ -135,7 +135,7 @@ export default function SessionPage() {
       }
       autoSaveTimeoutRef.current = setTimeout(() => {
         startAutoSaveTransition(async () => {
-          await updateRealtimeContent(id, textContent);
+          await updateContent(id, textContent);
         });
       }, 1000);
     }

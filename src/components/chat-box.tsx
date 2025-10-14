@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Loader2, Send } from 'lucide-react';
-import { getSessionState, sendRealtimeChatMessage } from '@/app/actions';
+import { getSessionState, sendChatMessage } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/card';
@@ -77,7 +77,7 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
 
     startSendingTransition(async () => {
       setMessages((prev) => [...prev, { sender: senderType, text, timestamp: Date.now(), senderName: userName }]);
-      await sendRealtimeChatMessage(sessionId, text, userName);
+      await sendChatMessage(sessionId, text, userName);
       fetchMessages(); // Fetch immediately after sending
     });
   };

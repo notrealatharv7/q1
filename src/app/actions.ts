@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { storageProvider } from '@/lib/database';
 import { nanoid } from 'nanoid';
 import { initializeFirebase } from '@/firebase';
-import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc, addDoc, updateDoc } from 'firebase/firestore';
 import type { SharedContent } from '@/lib/database';
 
 
@@ -252,4 +252,40 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
     revalidatePath('/collab'); 
     
     return { success: true, newCode: trimmedCode };
+}
+
+export async function createSession(userName: string): Promise<{ sessionId: string }> {
+  const { firestore } = initializeFirebase();
+  const sessionId = nanoid(8);
+  const contentRef = doc(firestore, 'content', sessionId);
+
+  const initialContent: Omit<SharedContent, 'id'> & { createdAt: any } = {
+    type: 'text',
+    content: '',
+    senderName: userName,
+    createdAt: serverTimestamp(),
+  };
+
+  await setDoc(contentRef, initialContent);
+  return { sessionId };
+}
+
+export async function updateContent(sessionId: string, newContent: string) {
+    const { firestore } = initializeFirebase();
+    const contentRef = doc(firestore, 'content', sessionId);
+    await updateDoc(contentRef, {
+        content: newContent
+    });
+    revalidatePath(`/session/${sessionId}`);
+}
+
+export async function sendChatMessage(sessionId: string, text: string, senderName: string) {
+    const { firestore } = initializeFirebase();
+    const messagesRef = collection(firestore, 'content', sessionId, 'messages');
+    await addDoc(messagesRef, {
+        text,
+        senderName,
+        timestamp: serverTimestamp(),
+    });
+    revalidatePath(`/session/${sessionId}`);
 }
