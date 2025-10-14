@@ -12,7 +12,7 @@ import { Loader2, Send, Copy } from 'lucide-react';
 import { Label } from './ui/label';
 
 export function SendContentForm({ userName }: { userName: string }) {
-    const [state, formAction, isPending] = useActionState(sendContent, {});
+    const [state, formAction, isPending] = useActionState(sendContent, { id: undefined, error: undefined });
     const [generatedId, setGeneratedId] = useState<string | null>(null);
     const { toast } = useToast();
 
@@ -34,14 +34,6 @@ export function SendContentForm({ userName }: { userName: string }) {
         }
     }, [state, toast]);
 
-    const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        setGeneratedId(null); // Reset on new submission
-        formAction(formData);
-        (event.currentTarget as HTMLFormElement).reset();
-    };
-
     const handleCopy = () => {
         if (!generatedId) return;
         navigator.clipboard.writeText(generatedId);
@@ -58,7 +50,12 @@ export function SendContentForm({ userName }: { userName: string }) {
                 <CardDescription>Share text or a file and get a unique code.</CardDescription>
             </CardHeader>
             <CardContent>
-                 <form onSubmit={handleFormSubmit} className="space-y-4">
+                 <form 
+                    action={formAction} 
+                    className="space-y-4"
+                    // Reset the form by changing the key when a new ID is successfully generated
+                    key={generatedId || 'initial'} 
+                 >
                     <input type="hidden" name="senderName" value={userName} />
                     <div className="grid w-full gap-2">
                         <Textarea name="text" placeholder="Type your message here to share." disabled={isPending} />
