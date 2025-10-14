@@ -276,7 +276,8 @@ export async function createSession(userName: string): Promise<{ sessionId: stri
     createdAt: serverTimestamp(),
   };
 
-  await setDoc(contentRef, initialContent);
+  // Do not await this. Let it run in the background for a faster UI response.
+  setDoc(contentRef, initialContent);
   return { sessionId };
 }
 
