@@ -1,7 +1,8 @@
 
 'use client';
 
-import { useActionState, useEffect, useTransition, useState } from 'react';
+import { useEffect, useTransition, useState } from 'react';
+import { useFormState } from 'react-dom';
 import { useToast } from '@/hooks/use-toast';
 import { updateAccessCode, getAccessCode } from '@/app/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,13 +13,13 @@ import { Label } from './ui/label';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 export function ManageAccessCodeCard() {
-    const [state, formAction] = useActionState(updateAccessCode, { success: false });
-    const [isPending, startTransition] = useTransition();
+    const [state, formAction] = useFormState(updateAccessCode, { success: false });
+    const [isFetching, startFetchingTransition] = useTransition();
     const { toast } = useToast();
     const [currentCode, setCurrentCode] = useState('Loading...');
 
     const fetchCode = () => {
-        startTransition(async () => {
+        startFetchingTransition(async () => {
             const { code } = await getAccessCode();
             setCurrentCode(code);
         });
@@ -45,15 +46,6 @@ export function ManageAccessCodeCard() {
         }
     }, [state, toast]);
 
-    const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        startTransition(() => {
-            formAction(formData);
-        });
-        (event.currentTarget as HTMLFormElement).reset();
-    };
-
     return (
         <Card className="shadow-lg w-full max-w-md">
             <CardHeader>
@@ -64,20 +56,19 @@ export function ManageAccessCodeCard() {
                  <div className="p-3 mb-4 border rounded-lg bg-secondary flex items-center justify-between">
                     <div>
                         <Label className="text-muted-foreground">Current Code</Label>
-                        <p className="text-lg font-mono font-bold">{isPending && currentCode === 'Loading...' ? <Loader2 className="h-4 w-4 animate-spin" /> : currentCode}</p>
+                        <p className="text-lg font-mono font-bold">{isFetching && currentCode === 'Loading...' ? <Loader2 className="h-4 w-4 animate-spin" /> : currentCode}</p>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={fetchCode} disabled={isPending}>
+                    <Button variant="ghost" size="icon" onClick={fetchCode} disabled={isFetching}>
                         <RefreshCw className="h-4 w-4" />
                     </Button>
                 </div>
-                 <form onSubmit={handleFormSubmit} className="space-y-4">
+                 <form action={formAction} className="space-y-4">
                     <div className="space-y-2">
                         <Label htmlFor="newCode">New Access Code</Label>
                         <Input
                             id="newCode"
                             name="newCode"
                             placeholder="Enter new student code"
-                            disabled={isPending}
                             required
                             minLength={4}
                         />
@@ -88,8 +79,8 @@ export function ManageAccessCodeCard() {
                             <AlertDescription>{state.error}</AlertDescription>
                         </Alert>
                     )}
-                    <Button type="submit" className="w-full" disabled={isPending}>
-                        {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}
+                    <Button type="submit" className="w-full">
+                        <KeyRound className="mr-2 h-4 w-4" />
                         Update Code
                     </Button>
                 </form>
