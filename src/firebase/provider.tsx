@@ -2,14 +2,12 @@
 "use client";
 
 import { FirebaseApp } from "firebase/app";
-import { Auth, onAuthStateChanged, User } from "firebase/auth";
+import { Auth } from "firebase/auth";
 import { Firestore } from "firebase/firestore";
 import {
   createContext,
   useContext,
   ReactNode,
-  useState,
-  useEffect,
 } from "react";
 
 const FirebaseContext = createContext<
@@ -50,20 +48,3 @@ export const useFirebase = () => {
 export const useFirebaseApp = () => useFirebase().app;
 export const useAuth = () => useFirebase().auth;
 export const useFirestore = () => useFirebase().firestore;
-
-export function useUser() {
-  const auth = useAuth();
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, [auth]);
-
-  return { user, loading };
-}

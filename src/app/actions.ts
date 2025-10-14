@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { storageProvider } from '@/lib/database';
 import { nanoid } from 'nanoid';
 import { initializeFirebase } from '@/firebase';
-import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc, addDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc, addDoc, updateDoc, getFirestore } from 'firebase/firestore';
 import type { SharedContent } from '@/lib/database';
 
 
@@ -25,7 +25,8 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
   }
 
   try {
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     let contentToStore: Omit<SharedContent, 'id'> & { createdAt: any };
     const textContent = formData.get('text') as string;
     const id = nanoid(8);
@@ -76,7 +77,8 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
       
     // Fallback to check persistent storage
     try {
-        const { firestore } = initializeFirebase();
+        const { app } = initializeFirebase();
+        const firestore = getFirestore(app);
         const contentRef = doc(firestore, 'content', trimmedId);
         const docSnap = await getDoc(contentRef);
 
@@ -101,7 +103,8 @@ interface AuthResult {
 }
 
 async function storeUser(name: string, role: 'teacher' | 'student') {
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     // Use a Firestore-safe ID, like a lowercase version of the name
     const userId = name.toLowerCase().replace(/\s+/g, '-');
     const userRef = doc(firestore, 'users', userId);
@@ -132,7 +135,8 @@ export async function awardPoint(senderName: string): Promise<{success: boolean;
         return { success: false };
     }
     
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     // Assuming senderName is unique enough to be an ID, or a lookup is needed
     const userId = senderName.toLowerCase().replace(/\s+/g, '-');
     const userRef = doc(firestore, 'users', userId);
@@ -150,7 +154,8 @@ export async function awardPoint(senderName: string): Promise<{success: boolean;
 
 export async function getUserPoints(userName: string): Promise<{points: number}> {
      if (!userName) return { points: 0 };
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     const userId = userName.toLowerCase().replace(/\s+/g, '-');
     const userRef = doc(firestore, 'users', userId);
     const userSnap = await getDoc(userRef);
@@ -168,7 +173,8 @@ export interface LeaderboardUser {
 }
 
 export async function getLeaderboard(): Promise<{ teachers: LeaderboardUser[], students: LeaderboardUser[] }> {
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     const usersRef = collection(firestore, 'users');
     
     const teacherQuery = query(usersRef, where('role', '==', 'teacher'), orderBy('points', 'desc'));
@@ -192,7 +198,8 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
         return { success: false, error: 'Invalid session code format. Please check the code and try again.' };
     }
     
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     const contentRef = doc(firestore, 'content', trimmedId);
     const docSnap = await getDoc(contentRef);
     if (docSnap.exists()) {
@@ -208,7 +215,8 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
     }
 
     try {
-        const { firestore } = initializeFirebase();
+        const { app } = initializeFirebase();
+        const firestore = getFirestore(app);
         const contentRef = doc(firestore, 'content', sessionId);
         const docSnap = await getDoc(contentRef);
 
@@ -256,7 +264,8 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
 }
 
 export async function createSession(userName: string): Promise<{ sessionId: string }> {
-  const { firestore } = initializeFirebase();
+  const { app } = initializeFirebase();
+  const firestore = getFirestore(app);
   const sessionId = nanoid(8);
   const contentRef = doc(firestore, 'content', sessionId);
 
@@ -272,7 +281,8 @@ export async function createSession(userName: string): Promise<{ sessionId: stri
 }
 
 export async function updateContent(sessionId: string, newContent: string) {
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     const contentRef = doc(firestore, 'content', sessionId);
     await updateDoc(contentRef, {
         content: newContent
@@ -281,7 +291,8 @@ export async function updateContent(sessionId: string, newContent: string) {
 }
 
 export async function sendChatMessage(sessionId: string, text: string, senderName: string) {
-    const { firestore } = initializeFirebase();
+    const { app } = initializeFirebase();
+    const firestore = getFirestore(app);
     const messagesRef = collection(firestore, 'content', sessionId, 'messages');
     await addDoc(messagesRef, {
         text,
