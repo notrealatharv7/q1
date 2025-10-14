@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { joinSession, receiveContent, sendContent } from '../actions';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 
 function JoinSessionForm() {
@@ -36,7 +37,7 @@ function JoinSessionForm() {
   };
 
   return (
-    <Card className="shadow-lg">
+    <Card className="shadow-lg max-w-md mx-auto">
       <CardHeader>
         <CardTitle>Join a Live Session</CardTitle>
         <CardDescription>Enter the 8-character code from your teacher to join the class.</CardDescription>
@@ -229,13 +230,25 @@ export default function StudentDashboardPage() {
       <main className="flex-1 w-full container mx-auto px-4 py-8">
         <div className="mb-8">
             <h1 className="text-2xl font-bold">Student Dashboard</h1>
-            <p className="text-muted-foreground">Join a session, share content, or receive from a code.</p>
+            <p className="text-muted-foreground">Join a session or share and receive content.</p>
         </div>
-        <div className="grid md:grid-cols-3 gap-6">
+        
+        <Tabs defaultValue="join" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="join">Join a Live Session</TabsTrigger>
+            <TabsTrigger value="share">Share & Receive</TabsTrigger>
+          </TabsList>
+          <TabsContent value="join" className="pt-6">
             <JoinSessionForm />
-            <SendContentForm userName={userName} />
-            <ReceiveContentForm />
-        </div>
+          </TabsContent>
+          <TabsContent value="share" className="pt-6">
+            <div className="grid md:grid-cols-2 gap-6">
+              <SendContentForm userName={userName} />
+              <ReceiveContentForm />
+            </div>
+          </TabsContent>
+        </Tabs>
+
       </main>
        <footer className="py-4 text-center text-sm text-muted-foreground">
         <p>MADE BY S1 BATCH FOR CEP.</p>
