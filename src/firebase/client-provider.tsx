@@ -1,12 +1,13 @@
+
 "use client";
 
 import {
   FirebaseProvider,
   initializeFirebase,
 } from ".";
-import { Auth, getAuth } from "firebase/auth";
-import { FirebaseApp } from "firebase/app";
-import { Firestore, getFirestore } from "firebase/firestore";
+import type { Auth } from "firebase/auth";
+import type { FirebaseApp } from "firebase/app";
+import type { Firestore } from "firebase/firestore";
 import { useMemo } from "react";
 
 interface IFirebaseClientProvider {
@@ -15,11 +16,8 @@ interface IFirebaseClientProvider {
 
 export function FirebaseClientProvider({ children }: IFirebaseClientProvider) {
   const { app, auth, firestore } = useMemo(() => {
-    const firebase = initializeFirebase();
-    const app = firebase.app;
-    const auth = getAuth(app);
-    const firestore = getFirestore(app);
-    return { app, auth, firestore };
+    // This ensures that Firebase is initialized only once on the client.
+    return initializeFirebase();
   }, []);
 
 
