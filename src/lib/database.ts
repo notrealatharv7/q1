@@ -4,6 +4,8 @@
  * the `StorageProvider` interface and export an instance of it as the `storageProvider`.
  */
 import {nanoid} from 'nanoid';
+import fs from 'fs/promises';
+import path from 'path';
 
 export type ContentType = 'text' | 'file';
 
@@ -20,6 +22,8 @@ interface StoredItem extends SharedContent {
 }
 
 const EXPIRY_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+const ACCESS_CODE_FILE = '.access_code.txt';
+const DEFAULT_ACCESS_CODE = 'STUDENT456';
 
 /**
  * Defines the contract for a storage provider.
@@ -55,11 +59,11 @@ export interface StorageProvider {
 }
 
 // --- In-Memory Storage Implementation (Default) ---
-// Replace this with your preferred database implementation.
+// The access code is now stored on the file system to persist across instances.
 
 class InMemoryStorage implements StorageProvider {
   private storage = new Map<string, StoredItem>();
-  private studentAccessCode = 'STUDENT456'; // Default initial code
+  private accessCodeFilePath = path.join(process.cwd(), ACCESS_CODE_FILE);
 
   constructor() {
     // Periodically clean up expired items.
@@ -102,11 +106,27 @@ class InMemoryStorage implements StorageProvider {
   }
 
   async setAccessCode(code: string): Promise<void> {
-    this.studentAccessCode = code;
+    try {
+      await fs.writeFile(this.accessCodeFilePath, code, 'utf8');
+    } catch (error) {
+        console.error('Failed to write access code to file:', error);
+        // Fallback or error handling
+    }
   }
 
   async getAccessCode(): Promise<string> {
-    return this.studentAccessCode;
+     try {
+      const data = await fs.readFile(this.accessCodeFilePath, 'utf8');
+      return data.trim();
+    } catch (error: any) {
+      if (error.code === 'ENOENT') {
+        // File doesn't exist, create it with the default code
+        await this.setAccessCode(DEFAULT_ACCESS_CODE);
+        return DEFAULT_ACCESS_CODE;
+      }
+      console.error('Failed to read access code from file:', error);
+      return DEFAULT_ACCESS_CODE; // Fallback to default
+    }
   }
 }
 
