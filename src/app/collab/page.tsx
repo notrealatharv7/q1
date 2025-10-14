@@ -11,8 +11,6 @@ import { Loader2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SendContentForm } from '@/components/send-content-form';
-import { ReceiveContentForm } from '@/components/receive-content-form';
-
 
 function CreateSessionCard({ userName }: { userName: string }) {
     const router = useRouter();
@@ -98,15 +96,14 @@ export default function CollabPage() {
         <Tabs defaultValue="live" className="w-full">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="live">Live Sessions</TabsTrigger>
-            <TabsTrigger value="share">Share & Receive</TabsTrigger>
+            <TabsTrigger value="share">Share Content</TabsTrigger>
           </TabsList>
           <TabsContent value="live" className="pt-6">
             <CreateSessionCard userName={userName} />
           </TabsContent>
           <TabsContent value="share" className="pt-6">
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="max-w-md mx-auto">
               <SendContentForm userName={userName} />
-              <ReceiveContentForm />
             </div>
           </TabsContent>
         </Tabs>
