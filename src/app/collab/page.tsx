@@ -11,6 +11,7 @@ import { Loader2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SendContentForm } from '@/components/send-content-form';
+import { useUser } from '@/firebase';
 
 function CreateSessionCard({ userName }: { userName: string }) {
     const router = useRouter();
@@ -49,31 +50,20 @@ function CreateSessionCard({ userName }: { userName: string }) {
 }
 
 export default function CollabPage() {
+  const { user, loading } = useUser();
   const router = useRouter();
-  const [isClient, setIsClient] = useState(false);
-  const [userName, setUserName] = useState('');
+  const userName = user?.displayName || '';
   
   useEffect(() => {
-    const isAuthenticated = sessionStorage.getItem('isAuthenticated');
-    const role = sessionStorage.getItem('userRole');
-    const name = sessionStorage.getItem('userName');
-
-    if (isAuthenticated !== 'true' || !role || !name) {
+    if (!loading && !user) {
       router.replace('/');
       return;
     }
-    
-    if (role === 'student') {
-        router.replace('/join');
-        return;
-    }
-
-    setUserName(name);
-    setIsClient(true);
-  }, [router]);
+    // We could add role-based checks here if we store roles in Firestore
+  }, [user, loading, router]);
 
 
-  if (!isClient) {
+  if (loading || !user) {
     return (
         <div className="flex flex-col min-h-dvh bg-background font-body">
             <Header />

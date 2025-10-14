@@ -133,16 +133,19 @@ interface AuthResult {
     error?: string;
 }
 
-// Separate codes for teachers and students
-const TEACHER_CODES = ['TEACHER123'];
+// Access codes are now managed by teachers. This is a placeholder.
 const STUDENT_CODES = ['STUDENT456'];
 
 export async function authenticateWithCode(code: string, role: 'teacher' | 'student'): Promise<AuthResult> {
-    const validCodes = role === 'teacher' ? TEACHER_CODES : STUDENT_CODES;
-    if (validCodes.includes(code.trim())) {
+    if (role === 'teacher') {
+        // Teacher authentication is now handled by Firebase.
+        return { success: false, error: 'Teacher login requires signing in with Google.' };
+    }
+
+    if (STUDENT_CODES.includes(code.trim())) {
         return { success: true };
     } else {
-        return { success: false, error: 'The code you entered is invalid for your role.' };
+        return { success: false, error: 'The code you entered is invalid.' };
     }
 }
 

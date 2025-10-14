@@ -13,6 +13,7 @@ import type { SharedContent } from '@/lib/database';
 import { ChatBox } from '@/components/chat-box';
 import { useToast } from '@/hooks/use-toast';
 import { Header } from '@/components/header';
+import { useUser } from '@/firebase';
 
 interface ChatMessage {
   sender: 'user' | 'peer';
@@ -46,6 +47,7 @@ export default function SessionPage() {
   const { toast } = useToast();
   const router = useRouter();
 
+  const { user: firebaseUser, loading: firebaseLoading } = useUser();
   const [userName, setUserName] = useState('');
   const [userRole, setUserRole] = useState('');
   const [isClient, setIsClient] = useState(false);
@@ -54,24 +56,36 @@ export default function SessionPage() {
   const isTeacher = userRole === 'teacher';
 
   useEffect(() => {
-    const isAuthenticated = sessionStorage.getItem('isAuthenticated');
-    const name = sessionStorage.getItem('userName');
-    const role = sessionStorage.getItem('userRole');
+    if (firebaseLoading) return;
 
-    if (isAuthenticated !== 'true' || !name || !role) {
-      router.replace('/');
-      return;
+    let name: string | null = null;
+    let role: string | null = null;
+
+    if (firebaseUser) { // Teacher is logged in via Firebase
+        name = firebaseUser.displayName;
+        role = 'teacher';
+        if (name) setUserName(name);
+        setUserRole(role);
+    } else { // Student uses sessionStorage
+        name = sessionStorage.getItem('userName');
+        role = sessionStorage.getItem('userRole');
+        if (name && role) {
+            setUserName(name);
+            setUserRole(role);
+        } else {
+            router.replace('/');
+            return;
+        }
     }
     
-    setUserName(name);
-    setUserRole(role);
     setIsClient(true);
-  }, [router]);
+  }, [firebaseUser, firebaseLoading, router]);
   
   const fetchContent = (sessionId: string) => {
     startPollingTransition(async () => {
-        const name = sessionStorage.getItem('userName');
-        const res = await getSessionState(sessionId, name || undefined);
+        // For students, we still pass the name to register them as members
+        const nameForSession = userRole === 'student' ? userName : undefined;
+        const res = await getSessionState(sessionId, nameForSession);
         setIsLoading(false);
 
         if (res.error) {
@@ -168,7 +182,7 @@ export default function SessionPage() {
     });
   }
 
-  if (!isClient || isLoading) {
+  if (!isClient || isLoading || firebaseLoading) {
      return (
         <div className="flex flex-col min-h-dvh bg-background font-body">
             <Header />
@@ -205,6 +219,7 @@ export default function SessionPage() {
             <Header />
             <main className="flex-1 w-full container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="flex items-center text-muted-foreground">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     <p>Waiting for content...</p>
                 </div>
             </main>
@@ -229,10 +244,12 @@ export default function SessionPage() {
                     </Button>
                 </div>
             </div>
-             <Button onClick={handleShare}>
-                <Share2 className="mr-2 h-4 w-4" />
-                Share Session
-            </Button>
+             {isTeacher && (
+                <Button onClick={handleShare}>
+                    <Share2 className="mr-2 h-4 w-4" />
+                    Share Session
+                </Button>
+             )}
         </div>
 
         <div className="mt-6 space-y-6">

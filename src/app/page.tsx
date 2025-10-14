@@ -1,8 +1,7 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
-import Image from 'next/image';
+import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,6 +11,53 @@ import { Link, Loader2 } from 'lucide-react';
 import { authenticateWithCode } from './actions';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { useFirebaseApp, useUser } from '@/firebase';
+import Image from 'next/image';
+
+function GoogleSignInButton() {
+  const app = useFirebaseApp();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+
+  const handleSignIn = () => {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+        // The useUser hook will handle redirection
+      } catch (e: any) {
+        console.error(e);
+        setError(e.message || 'Failed to sign in with Google.');
+      }
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <Button onClick={handleSignIn} size="lg" className="w-full" disabled={isPending}>
+        {isPending ? (
+          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+        ) : (
+          <>
+            <Image src="/google-logo.svg" alt="Google" width={20} height={20} className="mr-2" />
+            Sign in with Google
+          </>
+        )}
+      </Button>
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Authentication Failed</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}
+
 
 export default function LoginPage() {
   const [name, setName] = useState('');
@@ -20,8 +66,19 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const { user, loading } = useUser();
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (loading) return; // Wait until Firebase auth state is loaded
+    if (user) {
+        // If user is authenticated via Firebase, they must be a teacher
+        sessionStorage.setItem('userRole', 'teacher');
+        router.push('/collab');
+    }
+  }, [user, loading, router]);
+
+
+  const handleStudentSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim()) {
         setError('Please enter your name.');
@@ -31,15 +88,24 @@ export default function LoginPage() {
     startTransition(async () => {
       const result = await authenticateWithCode(code, role);
       if (result.success) {
+        // For students, we still use sessionStorage for simplicity
         sessionStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('userName', name);
         sessionStorage.setItem('userRole', role);
-        router.push(role === 'teacher' ? '/collab' : '/join');
+        router.push('/join');
       } else {
         setError(result.error || 'An unknown error occurred.');
       }
     });
   };
+  
+  if (loading) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </main>
+    )
+  }
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
@@ -51,10 +117,10 @@ export default function LoginPage() {
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Join Collaboration</CardTitle>
-              <CardDescription>Select your role, enter your name, and use the access code.</CardDescription>
+              <CardDescription>Select your role to continue.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-4">
                  <div className="space-y-3">
                     <Label>I am a...</Label>
                     <RadioGroup
@@ -84,45 +150,52 @@ export default function LoginPage() {
                         </div>
                     </RadioGroup>
                  </div>
-                <div className="space-y-2">
-                  <Label htmlFor="name">Your Name</Label>
-                  <Input
-                    id="name"
-                    name="name"
-                    placeholder="Enter your name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    disabled={isPending}
-                    required
-                  />
-                </div>
-                 <div className="space-y-2">
-                  <Label htmlFor="code">Access Code</Label>
-                  <Input
-                      id="code"
-                      name="code"
-                      placeholder="Enter access code"
-                      className="font-mono text-lg h-12"
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      disabled={isPending}
-                      required
-                  />
-                 </div>
-                {error && (
-                  <Alert variant="destructive">
-                    <AlertTitle>Authentication Failed</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                )}
-                <Button type="submit" size="lg" className="w-full" disabled={isPending}>
-                  {isPending ? (
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  ) : (
-                    'Continue'
-                  )}
-                </Button>
-              </form>
+                
+                 {role === 'teacher' ? (
+                    <GoogleSignInButton />
+                 ) : (
+                    <form onSubmit={handleStudentSubmit} className="space-y-4">
+                        <div className="space-y-2">
+                        <Label htmlFor="name">Your Name</Label>
+                        <Input
+                            id="name"
+                            name="name"
+                            placeholder="Enter your name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            disabled={isPending}
+                            required
+                        />
+                        </div>
+                        <div className="space-y-2">
+                        <Label htmlFor="code">Access Code</Label>
+                        <Input
+                            id="code"
+                            name="code"
+                            placeholder="Enter access code"
+                            className="font-mono"
+                            value={code}
+                            onChange={(e) => setCode(e.target.value)}
+                            disabled={isPending}
+                            required
+                        />
+                        </div>
+                        {error && (
+                        <Alert variant="destructive">
+                            <AlertTitle>Authentication Failed</AlertTitle>
+                            <AlertDescription>{error}</AlertDescription>
+                        </Alert>
+                        )}
+                        <Button type="submit" size="lg" className="w-full" disabled={isPending}>
+                        {isPending ? (
+                            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                        ) : (
+                            'Continue'
+                        )}
+                        </Button>
+                    </form>
+                 )}
+              </div>
             </CardContent>
           </Card>
           <footer className="py-4 mt-4 text-center text-sm text-muted-foreground">

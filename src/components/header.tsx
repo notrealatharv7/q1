@@ -1,47 +1,81 @@
 
 'use client';
 
-import { Link, Award } from 'lucide-react';
+import { Award, Link as LinkIcon, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getUserPoints } from '@/app/actions';
+import { useUser } from '@/firebase';
+import { getAuth, signOut } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
+import { Button } from './ui/button';
 
 export function Header() {
   const [points, setPoints] = useState(0);
   const [userName, setUserName] = useState('');
   const [isClient, setIsClient] = useState(false);
+  const { user: firebaseUser, loading } = useUser();
+  const router = useRouter();
 
   useEffect(() => {
     setIsClient(true);
-    const name = sessionStorage.getItem('userName');
+    let name: string | null = null;
+    
+    if (firebaseUser) {
+        // For logged-in teachers
+        name = firebaseUser.displayName;
+    } else {
+        // For students using sessionStorage
+        name = sessionStorage.getItem('userName');
+    }
+
     if (name) {
         setUserName(name);
         const fetchPoints = async () => {
-            const { points } = await getUserPoints(name);
+            const { points } = await getUserPoints(name!);
             setPoints(points);
         }
         fetchPoints();
 
         const interval = setInterval(fetchPoints, 5000); // Poll for points every 5 seconds
         return () => clearInterval(interval);
+    } else {
+        setUserName('');
+        setPoints(0);
     }
-  }, []);
+  }, [firebaseUser]);
+
+  const handleSignOut = async () => {
+    try {
+        if (firebaseUser) {
+            const auth = getAuth();
+            await signOut(auth);
+        }
+        sessionStorage.clear();
+        router.push('/');
+    } catch (error) {
+        console.error("Failed to sign out:", error);
+    }
+  };
 
   return (
     <header className="py-4 border-b">
       <div className="container mx-auto flex items-center justify-between">
         <div className="flex items-center gap-3">
-            <Link className="h-6 w-6 text-primary" />
+            <LinkIcon className="h-6 w-6 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Collab Notes
             </h1>
         </div>
-        {isClient && userName && (
+        {isClient && (userName || firebaseUser) && (
             <div className="flex items-center gap-4">
                  <span className="text-sm font-medium text-muted-foreground">{userName}</span>
                  <div className="flex items-center gap-2 text-amber-500 font-bold">
                     <Award className="h-5 w-5"/>
                     <span>{points}</span>
                  </div>
+                 <Button variant="ghost" size="icon" onClick={handleSignOut} title="Sign Out">
+                    <LogOut className="h-5 w-5" />
+                 </Button>
             </div>
         )}
       </div>

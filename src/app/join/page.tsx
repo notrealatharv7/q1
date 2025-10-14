@@ -77,25 +77,17 @@ export default function StudentDashboardPage() {
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
   const [userName, setUserName] = useState('');
-  const [userRole, setUserRole] = useState('');
-
+  
   useEffect(() => {
-    const isAuthenticated = sessionStorage.getItem('isAuthenticated');
+    // Student authentication is now based on sessionStorage name, not firebase auth
     const name = sessionStorage.getItem('userName');
-    const role = sessionStorage.getItem('userRole');
 
-    if (isAuthenticated !== 'true' || !name || !role) {
+    if (!name) {
       router.replace('/');
       return;
     }
     
-    if (role === 'teacher') {
-        router.replace('/collab');
-        return;
-    }
-
     setUserName(name);
-    setUserRole(role);
     setIsClient(true);
   }, [router]);
 
