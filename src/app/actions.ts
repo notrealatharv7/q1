@@ -2,10 +2,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { storageProvider, type SharedContent } from '@/lib/database';
+import { storageProvider } from '@/lib/database';
 import { nanoid } from 'nanoid';
 import { initializeFirebase } from '@/firebase';
 import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc } from 'firebase/firestore';
+import type { SharedContent } from '@/lib/database';
 
 
 interface ChatMessage {

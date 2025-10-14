@@ -15,6 +15,7 @@ export interface SharedContent {
   filename?: string;
   mimetype?: string;
   senderName: string;
+  createdAt?: any;
 }
 
 const ACCESS_CODE_FILE = '.access_code.txt';
