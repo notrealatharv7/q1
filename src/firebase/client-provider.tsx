@@ -17,6 +17,7 @@ let auth: Auth;
 let firestore: Firestore;
 
 export function FirebaseClientProvider({ children }: IFirebaseClientProvider) {
+  // Initialize Firebase on the client only once.
   if (!app) {
     const firebase = initializeFirebase();
     app = firebase.app;

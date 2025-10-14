@@ -4,25 +4,17 @@ import { Auth, getAuth } from 'firebase/auth';
 import { Firestore, getFirestore } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 
-// Singleton pattern to ensure only one instance of Firebase is initialized.
-let app: FirebaseApp;
-let auth: Auth;
-let firestore: Firestore;
-
+// This function initializes and returns a Firebase app instance.
+// It ensures that if an app is already initialized, it's reused.
 export function initializeFirebase(): {
   app: FirebaseApp;
   auth: Auth;
   firestore: Firestore;
 } {
-  if (!app) {
-    if (getApps().length > 0) {
-      app = getApp();
-    } else {
-      app = initializeApp(firebaseConfig);
-    }
-    auth = getAuth(app);
-    firestore = getFirestore(app);
-  }
+  const apps = getApps();
+  const app = apps.length > 0 ? apps[0] : initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const firestore = getFirestore(app);
   return { app, auth, firestore };
 }
 
