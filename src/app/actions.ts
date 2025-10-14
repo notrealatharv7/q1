@@ -36,6 +36,9 @@ const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
 // Reward system store
 const userPointsStore = new Map<string, number>();
 
+// This will now be the single source of truth for the student access code.
+let studentAccessCode = 'STUDENT456';
+
 
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
   const text = formData.get('text') as string;
@@ -133,8 +136,6 @@ interface AuthResult {
     error?: string;
 }
 
-// Access codes are now managed by teachers. This is a placeholder.
-const STUDENT_CODES = ['STUDENT456'];
 
 export async function authenticateWithCode(code: string, role: 'teacher' | 'student'): Promise<AuthResult> {
     if (role === 'teacher') {
@@ -142,7 +143,7 @@ export async function authenticateWithCode(code: string, role: 'teacher' | 'stud
         return { success: false, error: 'Teacher login requires signing in with Google.' };
     }
 
-    if (STUDENT_CODES.includes(code.trim())) {
+    if (code.trim() === studentAccessCode) {
         return { success: true };
     } else {
         return { success: false, error: 'The code you entered is invalid.' };
@@ -257,4 +258,35 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
         data: session.content,
         messages: session.messages,
     };
+}
+
+
+// --- Access Code Management Actions ---
+
+export async function getAccessCode(): Promise<{ code: string }> {
+    // In a real app, you'd check if the user is a teacher here.
+    // For now, we assume this is only called from the teacher dashboard.
+    return { code: studentAccessCode };
+}
+
+interface UpdateCodeState {
+    success?: boolean;
+    error?: string;
+    newCode?: string;
+}
+
+export async function updateAccessCode(prevState: UpdateCodeState, formData: FormData): Promise<UpdateCodeState> {
+    const newCode = formData.get('newCode') as string;
+    
+    if (!newCode || newCode.trim().length < 4) {
+        return { error: 'Access code must be at least 4 characters long.' };
+    }
+    
+    // Again, you would verify the user's teacher role here in a real app.
+    studentAccessCode = newCode.trim();
+    
+    // Revalidate the path to ensure any cached data is updated if needed, though not strictly necessary here.
+    revalidatePath('/collab'); 
+    
+    return { success: true, newCode: studentAccessCode };
 }

@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SendContentForm } from '@/components/send-content-form';
 import { useUser } from '@/firebase';
+import { ManageAccessCodeCard } from '@/components/manage-access-code';
 
 function CreateSessionCard({ userName }: { userName: string }) {
     const router = useRouter();
@@ -34,7 +35,7 @@ function CreateSessionCard({ userName }: { userName: string }) {
     };
 
     return (
-        <Card className="w-full max-w-md shadow-lg mx-auto">
+        <Card className="w-full max-w-md shadow-lg">
             <CardHeader>
                 <CardTitle>Create a Live Session</CardTitle>
                 <CardDescription>Start a new real-time session for your students to join.</CardDescription>
@@ -89,7 +90,10 @@ export default function CollabPage() {
             <TabsTrigger value="share">Share Content</TabsTrigger>
           </TabsList>
           <TabsContent value="live" className="pt-6">
-            <CreateSessionCard userName={userName} />
+            <div className="max-w-md mx-auto space-y-6">
+              <CreateSessionCard userName={userName} />
+              <ManageAccessCodeCard />
+            </div>
           </TabsContent>
           <TabsContent value="share" className="pt-6">
             <div className="max-w-md mx-auto">
