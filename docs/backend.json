@@ -26,6 +26,35 @@
         }
       },
       "required": ["name", "role", "points", "createdAt"]
+    },
+    "SharedContent": {
+      "title": "Shared Content",
+      "description": "Represents a piece of shared content, which can be text or a file.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["text", "file"]
+        },
+        "content": {
+          "type": "string",
+          "description": "The text content or a base64 encoded file."
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mimetype": {
+          "type": "string"
+        },
+        "senderName": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["type", "content", "senderName", "createdAt"]
     }
   },
   "auth": {
@@ -39,6 +68,12 @@
         "$ref": "#/entities/UserProfile"
       },
       "description": "Stores public profile information for each user."
+    },
+    "/content/{contentId}": {
+      "schema": {
+        "$ref": "#/entities/SharedContent"
+      },
+      "description": "Stores shared content, text or files."
     }
   }
 }

@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { storageProvider, type SharedContent } from '@/lib/database';
 import { nanoid } from 'nanoid';
 import { initializeFirebase } from '@/firebase';
-import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where, serverTimestamp, deleteDoc } from 'firebase/firestore';
 
 
 interface ChatMessage {
@@ -61,8 +61,11 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
   }
 
   try {
-    let contentToStore: SharedContent;
+    const { firestore } = initializeFirebase();
+    let contentToStore: Omit<SharedContent, 'id'> & { createdAt: any };
     const textContent = formData.get('text') as string;
+    const id = nanoid(8);
+    const contentRef = doc(firestore, 'content', id);
 
     if (file && file.size > 0) {
       const buffer = await file.arrayBuffer();
@@ -71,17 +74,19 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
         content: Buffer.from(buffer).toString('base64'),
         filename: file.name,
         mimetype: file.type,
-        senderName: senderName || 'Anonymous'
+        senderName: senderName || 'Anonymous',
+        createdAt: serverTimestamp(),
       };
     } else {
       contentToStore = {
         type: 'text',
         content: textContent,
-        senderName: senderName || 'Anonymous'
+        senderName: senderName || 'Anonymous',
+        createdAt: serverTimestamp(),
       };
     }
 
-    const id = await storageProvider.setContent(contentToStore);
+    await setDoc(contentRef, contentToStore);
 
     revalidatePath('/');
     return { id };
@@ -118,13 +123,23 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
       
     // Fallback to check persistent storage
     try {
-        const data = await storageProvider.getContent(trimmedId);
-        if (!data) {
-            return { error: 'Content not found or has expired.' };
+        const { firestore } = initializeFirebase();
+        const contentRef = doc(firestore, 'content', trimmedId);
+        const docSnap = await getDoc(contentRef);
+
+        if (!docSnap.exists()) {
+             return { error: 'Content not found or has expired.' };
         }
+        
+        const data = docSnap.data() as SharedContent;
+
+        // One-time read, so we can delete it after fetching.
+        await deleteDoc(contentRef);
+        
         return { data };
     } catch (e) {
-        return { error: 'An unexpected error occurred.' };
+        console.error(e);
+        return { error: 'An unexpected error occurred while fetching the content.' };
     }
 }
 
@@ -283,6 +298,13 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
     
     const session = sessionStore.get(trimmedId);
     if (!session) {
+        // If not in memory, check Firestore for one-time content as a fallback.
+        const { firestore } = initializeFirebase();
+        const contentRef = doc(firestore, 'content', trimmedId);
+        const docSnap = await getDoc(contentRef);
+        if (docSnap.exists()) {
+            return { success: true };
+        }
         return { success: false, error: 'Session not found. Please check the code and try again.' };
     }
 
@@ -296,27 +318,46 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
 export async function getSessionState(sessionId: string, userName?: string): Promise<ReceiveResult> {
     const session = sessionStore.get(sessionId);
 
-    if (!session) {
-        return { error: 'Session not found or has expired.' };
+    // If it's a real-time session, use the in-memory store.
+    if (session) {
+        if (Date.now() > session.expiresAt) {
+            sessionStore.delete(sessionId);
+            return { error: 'Session not found or has expired.' };
+        }
+        if (userName) {
+            session.members.add(userName);
+            await storeUser(userName, 'student');
+        }
+        if (session.status === 'pending') {
+            session.status = 'connected';
+        }
+        return {
+            data: session.content,
+            messages: session.messages,
+        };
     }
+    
+    // Otherwise, treat it as a one-time content fetch from Firestore.
+    try {
+        const { firestore } = initializeFirebase();
+        const contentRef = doc(firestore, 'content', sessionId);
+        const docSnap = await getDoc(contentRef);
 
-    if (Date.now() > session.expiresAt) {
-        sessionStore.delete(sessionId);
-        return { error: 'Session not found or has expired.' };
-    }
+        if (!docSnap.exists()) {
+            return { error: 'Content not found or has expired.' };
+        }
+        
+        const data = docSnap.data() as SharedContent;
 
-    if (userName) {
-        session.members.add(userName);
-        await storeUser(userName, 'student');
-    }
-     if (session.status === 'pending') {
-        session.status = 'connected';
-    }
+        // Since this is a one-time get, we don't delete it here.
+        // It's fetched on the session page directly.
+        // This action's role for one-time content is just to verify existence.
+        return { data, messages: [] };
 
-    return {
-        data: session.content,
-        messages: session.messages,
-    };
+    } catch (e) {
+        console.error(e);
+        return { error: 'An unexpected error occurred.' };
+    }
 }
 
 

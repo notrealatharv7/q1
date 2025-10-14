@@ -17,11 +17,6 @@ export interface SharedContent {
   senderName: string;
 }
 
-interface StoredItem extends SharedContent {
-  expiresAt: number;
-}
-
-const EXPIRY_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 const ACCESS_CODE_FILE = '.access_code.txt';
 const DEFAULT_ACCESS_CODE = 'STUDENT456';
 
@@ -30,20 +25,6 @@ const DEFAULT_ACCESS_CODE = 'STUDENT456';
  * Implement this interface to connect a different database like MongoDB.
  */
 export interface StorageProvider {
-  /**
-   * Stores content and returns a unique ID.
-   * @param item The content to store.
-   * @returns A promise that resolves to the unique ID for the stored content.
-   */
-  setContent(item: SharedContent): Promise<string>;
-
-  /**
-   * Retrieves content by its ID.
-   * @param id The ID of the content to retrieve.
-   * @returns A promise that resolves to the content, or null if not found or expired.
-   */
-  getContent(id: string): Promise<SharedContent | null>;
-
   /**
    * Sets the student access code.
    * @param code The new access code.
@@ -62,48 +43,7 @@ export interface StorageProvider {
 // The access code is now stored on the file system to persist across instances.
 
 class InMemoryStorage implements StorageProvider {
-  private storage = new Map<string, StoredItem>();
   private accessCodeFilePath = path.join(process.cwd(), ACCESS_CODE_FILE);
-
-  constructor() {
-    // Periodically clean up expired items.
-    setInterval(() => {
-      const now = Date.now();
-      for (const [id, item] of this.storage.entries()) {
-        if (now > item.expiresAt) {
-          this.storage.delete(id);
-        }
-      }
-    }, 60 * 60 * 1000); // every hour
-  }
-
-  async setContent(item: SharedContent): Promise<string> {
-    const id = nanoid(8);
-    const expiresAt = Date.now() + EXPIRY_DURATION;
-    this.storage.set(id, {...item, expiresAt});
-    return id;
-  }
-
-  async getContent(id: string): Promise<SharedContent | null> {
-    const item = this.storage.get(id);
-
-    if (!item) {
-      return null;
-    }
-
-    if (Date.now() > item.expiresAt) {
-      this.storage.delete(id);
-      return null;
-    }
-
-    return {
-      type: item.type,
-      content: item.content,
-      filename: item.filename,
-      mimetype: item.mimetype,
-      senderName: item.senderName,
-    };
-  }
 
   async setAccessCode(code: string): Promise<void> {
     try {
