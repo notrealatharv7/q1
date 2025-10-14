@@ -1,8 +1,44 @@
+
 {
-  "entities": {},
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Represents a user in the system, including teachers and students.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The user's display name."
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user.",
+          "enum": ["teacher", "student"]
+        },
+        "points": {
+          "type": "number",
+          "description": "The number of points the user has earned."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp when the user was created."
+        }
+      },
+      "required": ["name", "role", "points", "createdAt"]
+    }
+  },
   "auth": {
     "providers": [
       "google.com"
     ]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Stores public profile information for each user."
+    }
   }
 }

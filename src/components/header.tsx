@@ -1,8 +1,9 @@
 
 'use client';
 
-import { Award, Link as LinkIcon, LogOut } from 'lucide-react';
+import { Award, Link as LinkIcon, LogOut, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { getUserPoints } from '@/app/actions';
 import { useUser } from '@/firebase';
 import { getAuth, signOut } from 'firebase/auth';
@@ -60,14 +61,18 @@ export function Header() {
   return (
     <header className="py-4 border-b">
       <div className="container mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <Link href="/" className="flex items-center gap-3">
             <LinkIcon className="h-6 w-6 text-primary" />
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Collab Notes
             </h1>
-        </div>
+        </Link>
         {isClient && (userName || firebaseUser) && (
             <div className="flex items-center gap-4">
+                 <Link href="/leaderboard" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary">
+                    <Trophy className="h-5 w-5" />
+                    <span>Leaderboard</span>
+                 </Link>
                  <span className="text-sm font-medium text-muted-foreground">{userName}</span>
                  <div className="flex items-center gap-2 text-amber-500 font-bold">
                     <Award className="h-5 w-5"/>

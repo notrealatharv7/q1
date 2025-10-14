@@ -4,6 +4,9 @@
 import { revalidatePath } from 'next/cache';
 import { storageProvider, type SharedContent } from '@/lib/database';
 import { nanoid } from 'nanoid';
+import { initializeFirebase } from '@/firebase';
+import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, where } from 'firebase/firestore';
+
 
 interface ChatMessage {
     sender: 'user' | 'peer';
@@ -32,9 +35,6 @@ const sessionStore = new Map<
   }
 >();
 const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
-
-// Reward system store
-const userPointsStore = new Map<string, number>();
 
 
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
@@ -131,22 +131,36 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
 interface AuthResult {
     success: boolean;
     error?: string;
+    userName?: string;
+    userRole?: 'teacher' | 'student';
 }
 
-
-export async function authenticateWithCode(code: string, role: 'teacher' | 'student'): Promise<AuthResult> {
-    if (role === 'teacher') {
-        // Teacher authentication is now handled by Firebase.
-        return { success: false, error: 'Teacher login requires signing in with Google.' };
+async function storeUser(name: string, role: 'teacher' | 'student') {
+    const { firestore } = initializeFirebase();
+    // Use a Firestore-safe ID, like a lowercase version of the name
+    const userId = name.toLowerCase().replace(/\s+/g, '-');
+    const userRef = doc(firestore, 'users', userId);
+    const userSnap = await getDoc(userRef);
+    if (!userSnap.exists()) {
+        await setDoc(userRef, {
+            name: name,
+            role: role,
+            points: 0,
+            createdAt: new Date().toISOString()
+        });
     }
-    
+}
+
+export async function authenticateWithCode(code: string, name: string): Promise<AuthResult> {
     const studentAccessCode = await storageProvider.getAccessCode();
     if (code.trim() === studentAccessCode) {
-        return { success: true };
+        await storeUser(name, 'student');
+        return { success: true, userName: name, userRole: 'student' };
     } else {
         return { success: false, error: 'The code you entered is invalid.' };
     }
 }
+
 
 // Real-time session creation
 interface CreateRealtimeSessionOutput {
@@ -154,6 +168,7 @@ interface CreateRealtimeSessionOutput {
 }
 
 export async function createRealtimeSession(senderName: string): Promise<CreateRealtimeSessionOutput> {
+    await storeUser(senderName, 'teacher');
     const sessionId = nanoid(8);
     sessionStore.set(sessionId, {
         status: 'pending',
@@ -205,15 +220,60 @@ export async function awardPoint(senderName: string): Promise<{success: boolean;
     if (!senderName) {
         return { success: false };
     }
-    const currentPoints = userPointsStore.get(senderName) || 0;
-    const newPoints = currentPoints + 1;
-    userPointsStore.set(senderName, newPoints);
-    return { success: true, newScore: newPoints };
+    
+    const { firestore } = initializeFirebase();
+    // Assuming senderName is unique enough to be an ID, or a lookup is needed
+    const userId = senderName.toLowerCase().replace(/\s+/g, '-');
+    const userRef = doc(firestore, 'users', userId);
+
+    try {
+        await setDoc(userRef, { points: increment(1) }, { merge: true });
+        const updatedUser = await getDoc(userRef);
+        const newScore = updatedUser.data()?.points;
+        return { success: true, newScore };
+    } catch (error) {
+        console.error("Failed to award point:", error);
+        return { success: false };
+    }
 }
 
 export async function getUserPoints(userName: string): Promise<{points: number}> {
-    return { points: userPointsStore.get(userName) || 0 };
+     if (!userName) return { points: 0 };
+    const { firestore } = initializeFirebase();
+    const userId = userName.toLowerCase().replace(/\s+/g, '-');
+    const userRef = doc(firestore, 'users', userId);
+    const userSnap = await getDoc(userRef);
+    if (userSnap.exists()) {
+        return { points: userSnap.data().points || 0 };
+    }
+    return { points: 0 };
 }
+
+
+export interface LeaderboardUser {
+    name: string;
+    points: number;
+    role: 'teacher' | 'student';
+}
+
+export async function getLeaderboard(): Promise<{ teachers: LeaderboardUser[], students: LeaderboardUser[] }> {
+    const { firestore } = initializeFirebase();
+    const usersRef = collection(firestore, 'users');
+    
+    const teacherQuery = query(usersRef, where('role', '==', 'teacher'), orderBy('points', 'desc'));
+    const studentQuery = query(usersRef, where('role', '==', 'student'), orderBy('points', 'desc'));
+
+    const [teacherSnap, studentSnap] = await Promise.all([
+        getDocs(teacherQuery),
+        getDocs(studentQuery)
+    ]);
+
+    const teachers = teacherSnap.docs.map(doc => doc.data() as LeaderboardUser);
+    const students = studentSnap.docs.map(doc => doc.data() as LeaderboardUser);
+
+    return { teachers, students };
+}
+
 
 export async function joinSession(sessionId: string): Promise<{success: boolean; error?: string}> {
     const trimmedId = sessionId.trim();
@@ -247,6 +307,7 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
 
     if (userName) {
         session.members.add(userName);
+        await storeUser(userName, 'student');
     }
      if (session.status === 'pending') {
         session.status = 'connected';

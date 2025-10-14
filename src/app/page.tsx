@@ -26,8 +26,11 @@ function GoogleSignInButton() {
       try {
         const auth = getAuth(app);
         const provider = new GoogleAuthProvider();
-        await signInWithPopup(auth, provider);
-        // After successful sign-in, the user will be redirected.
+        const result = await signInWithPopup(auth, provider);
+        // After successful sign-in, store the user info before redirecting
+        sessionStorage.setItem('isAuthenticated', 'true');
+        sessionStorage.setItem('userName', result.user.displayName || 'Teacher');
+        sessionStorage.setItem('userRole', 'teacher');
         router.push('/collab');
       } catch (e: any) {
         console.error(e);
@@ -73,15 +76,19 @@ export default function LoginPage() {
   const router = useRouter();
   const { user, loading } = useUser();
 
-  // This effect now handles redirection for already logged-in users,
-  // but it's more robust to handle this on the protected pages themselves.
-  // We'll leave this here for now but the main logic is on /collab and /join
    useEffect(() => {
-    if (loading) return;
-    if (user) {
-      router.push('/collab');
-    } else if (sessionStorage.getItem('userName')) {
-      router.push('/join');
+    // This effect now handles redirection for already logged-in users.
+    if (loading) return; // Wait until loading is complete
+    
+    const isAuthenticated = sessionStorage.getItem('isAuthenticated');
+    const userRole = sessionStorage.getItem('userRole');
+
+    if (isAuthenticated) {
+        if (userRole === 'teacher') {
+            router.replace('/collab');
+        } else if (userRole === 'student') {
+            router.replace('/join');
+        }
     }
   }, [user, loading, router]);
 
@@ -94,12 +101,12 @@ export default function LoginPage() {
     }
     setError(null);
     startTransition(async () => {
-      const result = await authenticateWithCode(code, role);
+      const result = await authenticateWithCode(code, name);
       if (result.success) {
         // For students, we still use sessionStorage for simplicity
         sessionStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('userName', name);
-        sessionStorage.setItem('userRole', role);
+        sessionStorage.setItem('userRole', 'student');
         router.push('/join');
       } else {
         setError(result.error || 'An unknown error occurred.');
@@ -107,7 +114,7 @@ export default function LoginPage() {
     });
   };
   
-  if (loading || user || (typeof window !== 'undefined' && sessionStorage.getItem('userName'))) {
+  if (loading || sessionStorage.getItem('isAuthenticated')) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
