@@ -12,7 +12,8 @@ import { authenticateWithCode } from './actions';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { useFirebaseApp, useUser } from '@/firebase';
+import { useFirebaseApp, useUser, useFirestore } from '@/firebase';
+import { doc, getDoc } from 'firebase/firestore';
 
 function GoogleSignInButton() {
   const app = useFirebaseApp();
@@ -75,6 +76,7 @@ export default function LoginPage() {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const { user, loading } = useUser();
+  const firestore = useFirestore();
 
    useEffect(() => {
     // This effect now handles redirection for already logged-in users.
@@ -90,7 +92,24 @@ export default function LoginPage() {
             router.replace('/join');
         }
     }
-  }, [user, loading, router]);
+
+    // Point 1: Verify Firestore Connectivity
+    const checkConnection = async () => {
+      try {
+        const ref = doc(firestore, "test", "ping");
+        await getDoc(ref);
+        console.log("Firestore connected ✅: Successfully attempted a document read.");
+      } catch (e: any) {
+        if (e.code === 'permission-denied') {
+           console.log("Firestore connected ✅: Received 'permission-denied' as expected for a test read.");
+        } else {
+           console.error("Firestore connection failed ⚠️", e);
+        }
+      }
+    };
+    checkConnection();
+
+  }, [user, loading, router, firestore]);
 
 
   const handleStudentSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -219,3 +238,5 @@ export default function LoginPage() {
     </main>
   );
 }
+
+    
