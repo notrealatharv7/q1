@@ -9,53 +9,16 @@ import { collection, doc, getDoc, getDocs, increment, orderBy, query, setDoc, wh
 import type { SharedContent } from '@/lib/database';
 
 
-interface ChatMessage {
-    sender: 'user' | 'peer';
-    text: string;
-    timestamp: number;
-    senderName: string;
-}
-
 interface SendState {
   id?: string;
   error?: string;
-  isRealtime?: boolean;
 }
-
-// Session store now handles multiple rooms, each with its own content, messages, and members.
-const sessionStore = new Map<
-  string,
-  {
-    status: 'pending' | 'connected';
-    content?: SharedContent;
-    messages: ChatMessage[];
-    expiresAt: number;
-    // Keep track of the original creator and members who have joined
-    creatorName: string;
-    members: Set<string>;
-  }
->();
-const EXPIRY_DURATION = 5 * 60 * 1000; // 5 minutes
-
 
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
   const text = formData.get('text') as string;
   const file = formData.get('file') as File;
-  const useRealtime = formData.get('useRealtime') === 'true';
   const senderName = formData.get('senderName') as string;
 
-  if (useRealtime) {
-      const sessionId = nanoid(8);
-      sessionStore.set(sessionId, {
-          status: 'pending',
-          messages: [],
-          expiresAt: Date.now() + EXPIRY_DURATION,
-          content: { type: 'text', content: text, senderName: senderName || 'Anonymous' },
-          creatorName: senderName || 'Anonymous',
-          members: new Set([senderName || 'Anonymous'])
-      });
-      return { id: sessionId, isRealtime: true };
-  }
 
   if (!text && (!file || file.size === 0)) {
     return { error: 'Please provide text, or drop a file to share.' };
@@ -99,7 +62,6 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
 
 interface ReceiveResult {
   data?: SharedContent;
-  messages?: ChatMessage[];
   error?: string;
 }
 
@@ -109,17 +71,6 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
     const trimmedId = id.trim();
     if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
         return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
-    }
-
-    // Check realtime sessions first
-    if (sessionStore.has(trimmedId)) {
-        const session = sessionStore.get(trimmedId)!;
-        if (Date.now() > session.expiresAt) {
-            sessionStore.delete(trimmedId);
-            return { error: 'Content not found or has expired.' };
-        }
-        // This was the bug: returning an error if content was empty on a valid session.
-        return { data: session.content, messages: session.messages };
     }
       
     // Fallback to check persistent storage
@@ -133,9 +84,6 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
         }
         
         const data = docSnap.data() as SharedContent;
-
-        // One-time read, so we can delete it after fetching.
-        await deleteDoc(contentRef);
         
         return { data };
     } catch (e) {
@@ -175,60 +123,6 @@ export async function authenticateWithCode(code: string, name: string): Promise<
     } else {
         return { success: false, error: 'The code you entered is invalid.' };
     }
-}
-
-
-// Real-time session creation
-interface CreateRealtimeSessionOutput {
-  sessionId: string;
-}
-
-export async function createRealtimeSession(senderName: string): Promise<CreateRealtimeSessionOutput> {
-    await storeUser(senderName, 'teacher');
-    const sessionId = nanoid(8);
-    sessionStore.set(sessionId, {
-        status: 'pending',
-        messages: [],
-        expiresAt: Date.now() + EXPIRY_DURATION,
-        // Start with empty content, can be updated later
-        content: { type: 'text', content: '', senderName: senderName }, 
-        creatorName: senderName,
-        members: new Set([senderName])
-    });
-    return { sessionId };
-}
-
-export async function updateRealtimeContent(sessionId: string, text: string): Promise<{success: boolean, error?: string}> {
-    if (!sessionStore.has(sessionId)) {
-        return {success: false, error: 'Session not found.'};
-    }
-    const session = sessionStore.get(sessionId)!;
-    if (Date.now() > session.expiresAt) {
-        sessionStore.delete(sessionId);
-        return {success: false, error: 'Session has expired.'};
-    }
-    
-    session.content = { ...session.content!, content: text };
-    if (session.status === 'pending') {
-        session.status = 'connected';
-    }
-
-    return {success: true};
-}
-
-export async function sendRealtimeChatMessage(sessionId: string, text: string, senderName: string): Promise<{success: boolean, error?: string}> {
-    if (!sessionStore.has(sessionId)) {
-        return {success: false, error: 'Session not found.'};
-    }
-    const session = sessionStore.get(sessionId)!;
-    if (Date.now() > session.expiresAt) {
-        sessionStore.delete(sessionId);
-        return {success: false, error: 'Session has expired.'};
-    }
-    // Differentiate between the creator ('user') and others ('peer')
-    const senderType = session.creatorName === senderName ? 'user' : 'peer';
-    session.messages.push({ sender: senderType, text, timestamp: Date.now(), senderName });
-    return {success: true};
 }
 
 // Reward System Actions
@@ -297,48 +191,21 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
         return { success: false, error: 'Invalid session code format. Please check the code and try again.' };
     }
     
-    const session = sessionStore.get(trimmedId);
-    if (!session) {
-        // If not in memory, check Firestore for one-time content as a fallback.
-        const { firestore } = initializeFirebase();
-        const contentRef = doc(firestore, 'content', trimmedId);
-        const docSnap = await getDoc(contentRef);
-        if (docSnap.exists()) {
-            return { success: true };
-        }
-        return { success: false, error: 'Session not found. Please check the code and try again.' };
+    const { firestore } = initializeFirebase();
+    const contentRef = doc(firestore, 'content', trimmedId);
+    const docSnap = await getDoc(contentRef);
+    if (docSnap.exists()) {
+        return { success: true };
     }
-
-    if (Date.now() > session.expiresAt) {
-        sessionStore.delete(trimmedId);
-        return { success: false, error: 'This session has expired.' };
-    }
-    return { success: true };
+    return { success: false, error: 'Session not found. Please check the code and try again.' };
 }
 
 export async function getSessionState(sessionId: string, userName?: string): Promise<ReceiveResult> {
-    const session = sessionStore.get(sessionId);
-
-    // If it's a real-time session, use the in-memory store.
-    if (session) {
-        if (Date.now() > session.expiresAt) {
-            sessionStore.delete(sessionId);
-            return { error: 'Session not found or has expired.' };
-        }
-        if (userName) {
-            session.members.add(userName);
-            await storeUser(userName, 'student');
-        }
-        if (session.status === 'pending') {
-            session.status = 'connected';
-        }
-        return {
-            data: session.content,
-            messages: session.messages,
-        };
-    }
     
-    // Otherwise, treat it as a one-time content fetch from Firestore.
+    if (userName) {
+        await storeUser(userName, 'student');
+    }
+
     try {
         const { firestore } = initializeFirebase();
         const contentRef = doc(firestore, 'content', sessionId);
@@ -349,11 +216,8 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
         }
         
         const data = docSnap.data() as SharedContent;
-
-        // Since this is a one-time get, we don't delete it here.
-        // It's fetched on the session page directly.
-        // This action's role for one-time content is just to verify existence.
-        return { data, messages: [] };
+        // The document will be deleted on the session page after being read
+        return { data };
 
     } catch (e) {
         console.error(e);
