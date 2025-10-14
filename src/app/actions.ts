@@ -50,7 +50,8 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
       };
     }
 
-    await setDoc(contentRef, contentToStore);
+    // Do not await this. Let it run in the background for a faster UI response.
+    setDoc(contentRef, contentToStore);
 
     revalidatePath('/');
     return { id };
