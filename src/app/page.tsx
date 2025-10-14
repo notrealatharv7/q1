@@ -27,7 +27,8 @@ function GoogleSignInButton() {
         const auth = getAuth(app);
         const provider = new GoogleAuthProvider();
         await signInWithPopup(auth, provider);
-        // The useUser hook will handle redirection
+        // After successful sign-in, the user will be redirected.
+        router.push('/collab');
       } catch (e: any) {
         console.error(e);
         setError(e.message || 'Failed to sign in with Google.');
@@ -72,12 +73,15 @@ export default function LoginPage() {
   const router = useRouter();
   const { user, loading } = useUser();
 
-  useEffect(() => {
-    if (loading) return; // Wait until Firebase auth state is loaded
+  // This effect now handles redirection for already logged-in users,
+  // but it's more robust to handle this on the protected pages themselves.
+  // We'll leave this here for now but the main logic is on /collab and /join
+   useEffect(() => {
+    if (loading) return;
     if (user) {
-        // If user is authenticated via Firebase, they must be a teacher
-        sessionStorage.setItem('userRole', 'teacher');
-        router.push('/collab');
+      router.push('/collab');
+    } else if (sessionStorage.getItem('userName')) {
+      router.push('/join');
     }
   }, [user, loading, router]);
 
@@ -103,7 +107,7 @@ export default function LoginPage() {
     });
   };
   
-  if (loading) {
+  if (loading || user || (typeof window !== 'undefined' && sessionStorage.getItem('userName'))) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-secondary p-4">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

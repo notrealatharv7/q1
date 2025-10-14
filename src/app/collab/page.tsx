@@ -56,11 +56,11 @@ export default function CollabPage() {
   const userName = user?.displayName || '';
   
   useEffect(() => {
+    // This is the protected route logic.
+    // If auth is done loading and there's no user, redirect to login.
     if (!loading && !user) {
       router.replace('/');
-      return;
     }
-    // We could add role-based checks here if we store roles in Firestore
   }, [user, loading, router]);
 
 
@@ -81,7 +81,7 @@ export default function CollabPage() {
       <main className="flex-1 w-full container mx-auto px-4 py-8">
          <div className="mb-8">
             <h1 className="text-2xl font-bold">Teacher Dashboard</h1>
-            <p className="text-muted-foreground">Create live sessions or share content asynchronously.</p>
+            <p className="text-muted-foreground">Welcome, {userName}. Create live sessions or share content.</p>
         </div>
 
         <Tabs defaultValue="live" className="w-full">

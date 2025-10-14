@@ -75,24 +75,20 @@ function JoinSessionForm() {
 
 export default function StudentDashboardPage() {
   const router = useRouter();
-  const [isClient, setIsClient] = useState(false);
-  const [userName, setUserName] = useState('');
+  const [userName, setUserName] = useState<string | null>(null);
   
   useEffect(() => {
-    // Student authentication is now based on sessionStorage name, not firebase auth
+    // This is the protected route logic for students.
     const name = sessionStorage.getItem('userName');
-
     if (!name) {
       router.replace('/');
-      return;
+    } else {
+      setUserName(name);
     }
-    
-    setUserName(name);
-    setIsClient(true);
   }, [router]);
 
 
-  if (!isClient) {
+  if (!userName) {
      return (
         <div className="flex flex-col min-h-dvh bg-background font-body">
             <Header />
@@ -109,7 +105,7 @@ export default function StudentDashboardPage() {
       <main className="flex-1 w-full container mx-auto px-4 py-8">
         <div className="mb-8">
             <h1 className="text-2xl font-bold">Student Dashboard</h1>
-            <p className="text-muted-foreground">Join a session or share and receive content.</p>
+            <p className="text-muted-foreground">Welcome, {userName}. Join a session or share and receive content.</p>
         </div>
         
         <Tabs defaultValue="join" className="w-full">

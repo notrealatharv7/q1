@@ -56,6 +56,7 @@ export default function SessionPage() {
   const isTeacher = userRole === 'teacher';
 
   useEffect(() => {
+    // This is the protected route logic for the session page.
     if (firebaseLoading) return;
 
     let name: string | null = null;
@@ -65,7 +66,7 @@ export default function SessionPage() {
         name = firebaseUser.displayName;
         role = 'teacher';
         if (name) setUserName(name);
-        setUserRole(role);
+        if (role) setUserRole(role);
     } else { // Student uses sessionStorage
         name = sessionStorage.getItem('userName');
         role = sessionStorage.getItem('userRole');
@@ -73,6 +74,7 @@ export default function SessionPage() {
             setUserName(name);
             setUserRole(role);
         } else {
+            // If no one is logged in, redirect to home.
             router.replace('/');
             return;
         }
