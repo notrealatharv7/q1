@@ -1,9 +1,8 @@
 
 'use client';
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition, useEffect, useActionState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFormState } from 'react-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -75,7 +74,7 @@ function JoinSessionForm() {
 }
 
 function SendContentForm({ userName }: { userName: string }) {
-    const [state, formAction] = useFormState(sendContent, {});
+    const [state, formAction] = useActionState(sendContent, {});
     const [isPending, startTransition] = useTransition();
     const { toast } = useToast();
 
