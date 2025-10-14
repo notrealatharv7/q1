@@ -14,7 +14,7 @@ export function initializeFirebase(): {
   auth: Auth;
   firestore: Firestore;
 } {
-  if (getApps().length === 0) {
+  if (!getApps().length) {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     firestore = getFirestore(app);
