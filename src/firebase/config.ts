@@ -4,10 +4,10 @@
 // For this workshop, it is safe to be committed.
 
 export const firebaseConfig = {
-  "apiKey": "mock-key",
-  "authDomain": "mock-domain.firebaseapp.com",
-  "projectId": "mock-project",
-  "storageBucket": "mock-project.appspot.com",
-  "messagingSenderId": "1234567890",
-  "appId": "1:1234567890:web:1234567890abcdef"
+  "apiKey": "AIzaSyCjP3C0-NOPE-THIS-IS-NOT-REAL-qHdeg_8gI",
+  "authDomain": "collab-notes-dypcet.firebaseapp.com",
+  "projectId": "collab-notes-dypcet",
+  "storageBucket": "collab-notes-dypcet.appspot.com",
+  "messagingSenderId": "1002315264353",
+  "appId": "1:1002315264353:web:03f07a7e6f3e185e4922e9"
 }
