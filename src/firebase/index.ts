@@ -1,5 +1,5 @@
 
-import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
+import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth } from 'firebase/auth';
 import { Firestore, getFirestore } from 'firebase/firestore';
 import { firebaseConfig } from './config';
@@ -19,7 +19,9 @@ export function initializeFirebase(): {
     auth = getAuth(app);
     firestore = getFirestore(app);
   } else {
-    app = getApp();
+    // This runs on subsequent calls, ensuring we don't re-initialize.
+    // It's safe for both server and client.
+    app = getApps()[0];
     auth = getAuth(app);
     firestore = getFirestore(app);
   }
