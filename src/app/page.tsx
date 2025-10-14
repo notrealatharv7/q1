@@ -13,7 +13,6 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { useFirebaseApp, useUser } from '@/firebase';
-import Image from 'next/image';
 
 function GoogleSignInButton() {
   const app = useFirebaseApp();
@@ -43,7 +42,12 @@ function GoogleSignInButton() {
           <Loader2 className="mr-2 h-5 w-5 animate-spin" />
         ) : (
           <>
-            <Image src="/google-logo.svg" alt="Google" width={20} height={20} className="mr-2" />
+            <svg className="mr-2" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M22.56 12.25C22.56 11.45 22.49 10.68 22.36 9.92H12V14.49H18.02C17.73 16.03 16.87 17.31 15.61 18.11V20.65H19.33C21.45 18.73 22.56 15.77 22.56 12.25Z" fill="#4285F4"/>
+                <path d="M12 23C14.97 23 17.45 22.04 19.33 20.65L15.61 18.11C14.56 18.79 13.38 19.18 12 19.18C9.11 19.18 6.64 17.33 5.75 14.88H1.94V17.42C3.83 20.73 7.59 23 12 23Z" fill="#34A853"/>
+                <path d="M5.75 14.88C5.56 14.34 5.45 13.77 5.45 13.2C5.45 12.63 5.56 12.06 5.75 11.52V8.98H1.94C1.24 10.26 0.8 11.68 0.8 13.2C0.8 14.72 1.24 16.14 1.94 17.42L5.75 14.88Z" fill="#FBBC05"/>
+                <path d="M12 7.22C13.43 7.22 14.65 7.7 15.54 8.52L19.41 4.64C17.45 2.86 14.97 1.8 12 1.8C7.59 1.8 3.83 5.27 1.94 8.98L5.75 11.52C6.64 9.07 9.11 7.22 12 7.22Z" fill="#EA4335"/>
+            </svg>
             Sign in with Google
           </>
         )}
