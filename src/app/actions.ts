@@ -112,7 +112,7 @@ export async function receiveContent(id: string): Promise<ReceiveResult> {
             sessionStore.delete(trimmedId);
             return { error: 'Content not found or has expired.' };
         }
-        
+        // This was the bug: returning an error if content was empty on a valid session.
         return { data: session.content, messages: session.messages };
     }
       
