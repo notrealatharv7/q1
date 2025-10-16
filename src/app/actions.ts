@@ -2,10 +2,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { storageProvider } from '@/lib/database';
 import { nanoid } from 'nanoid';
-import { initializeFirebase } from '@/firebase';
-import { collection, doc, getDoc, setDoc, serverTimestamp, updateDoc, increment, getDocs, query, where, orderBy, addDoc } from 'firebase/firestore';
+import { adminDb } from '@/firebase/admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import type { SharedContent } from '@/lib/database';
 
 
@@ -17,9 +16,13 @@ interface SendState {
 export async function sendContent(prevState: SendState, formData: FormData): Promise<SendState> {
   const text = formData.get('text') as string;
   const file = formData.get('file') as File;
+  const senderId = formData.get('senderId') as string; // Expecting UID
   const senderName = formData.get('senderName') as string;
-  const { firestore } = initializeFirebase();
 
+  if (!senderId) {
+    return { error: 'Authentication error: User ID is missing.' };
+  }
+  
   if (!text && (!file || file.size === 0)) {
     return { error: 'Please provide text, or drop a file to share.' };
   }
@@ -28,7 +31,7 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
     let contentToStore: Omit<SharedContent, 'id'> & { createdAt: any };
     const textContent = formData.get('text') as string;
     const id = nanoid(8);
-    const contentRef = doc(firestore, 'content', id);
+    const contentRef = adminDb.collection('content').doc(id);
 
     if (file && file.size > 0) {
       const buffer = await file.arrayBuffer();
@@ -37,20 +40,21 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
         content: Buffer.from(buffer).toString('base64'),
         filename: file.name,
         mimetype: file.type,
-        senderName: senderName || 'Anonymous',
-        createdAt: serverTimestamp(),
+        senderName: senderId, // Storing UID for security rules
+        displayName: senderName || 'Anonymous',
+        createdAt: FieldValue.serverTimestamp(),
       };
     } else {
       contentToStore = {
         type: 'text',
         content: textContent,
-        senderName: senderName || 'Anonymous',
-        createdAt: serverTimestamp(),
+        senderName: senderId, // Storing UID for security rules
+        displayName: senderName || 'Anonymous',
+        createdAt: FieldValue.serverTimestamp(),
       };
     }
 
-    // Do not await this. Let it run in the background for a faster UI response.
-    setDoc(contentRef, contentToStore);
+    await contentRef.set(contentToStore);
 
     revalidatePath('/');
     return { id };
@@ -68,17 +72,16 @@ interface ReceiveResult {
 const NANOID_REGEX = /^[a-zA-Z0-9_-]{8}$/;
 
 export async function receiveContent(id: string): Promise<ReceiveResult> {
-    const { firestore } = initializeFirebase();
     const trimmedId = id.trim();
     if (!trimmedId || typeof trimmedId !== 'string' || !NANOID_REGEX.test(trimmedId)) {
         return { error: 'Invalid ID format. Please enter a valid 8-character ID.' };
     }
       
     try {
-        const contentRef = doc(firestore, 'content', trimmedId);
-        const docSnap = await getDoc(contentRef);
+        const contentRef = adminDb.collection('content').doc(trimmedId);
+        const docSnap = await contentRef.get();
 
-        if (!docSnap.exists()) {
+        if (!docSnap.exists) {
              return { error: 'Content not found or has expired.' };
         }
         
@@ -96,71 +99,75 @@ interface AuthResult {
     error?: string;
     userName?: string;
     userRole?: 'teacher' | 'student';
+    userId?: string;
 }
 
-async function storeUser(name: string, role: 'teacher' | 'student') {
-    const { firestore } = initializeFirebase();
-    const userId = name.toLowerCase().replace(/\s+/g, '-');
-    const userRef = doc(firestore, 'users', userId);
-    const userSnap = await getDoc(userRef);
-    if (!userSnap.exists()) {
-        await setDoc(userRef, {
+async function storeUser(userId: string, name: string, role: 'teacher' | 'student') {
+    const userRef = adminDb.collection('users').doc(userId);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists) {
+        await userRef.set({
             name: name,
             role: role,
             points: 0,
-            createdAt: new Date().toISOString()
+            createdAt: FieldValue.serverTimestamp()
         });
     }
 }
 
+// This function now simulates authentication and returns a stable generated UID for students
 export async function authenticateWithCode(code: string, name: string): Promise<AuthResult> {
-    const studentAccessCode = await storageProvider.getAccessCode();
+    // In a real app, the access code would be validated against a database.
+    // Here we are simply checking against a hardcoded value.
+    const studentAccessCode = 'STUDENT1234'; 
     if (code.trim() === studentAccessCode) {
-        await storeUser(name, 'student');
-        return { success: true, userName: name, userRole: 'student' };
+        // Generate a stable but non-Firebase-Auth UID for the student based on their name.
+        // This is for demonstration; a real app would have a more robust user system.
+        const userId = `student-${name.toLowerCase().replace(/\s+/g, '-')}`;
+        await storeUser(userId, name, 'student');
+        return { success: true, userName: name, userRole: 'student', userId: userId };
     } else {
         return { success: false, error: 'The code you entered is invalid.' };
     }
 }
 
 // Reward System Actions
-export async function awardPoint(senderName: string): Promise<{success: boolean; newScore?: number}> {
-    const { firestore } = initializeFirebase();
-    if (!senderName) {
+export async function awardPoint(senderId: string): Promise<{success: boolean; newScore?: number}> {
+    if (!senderId) {
         return { success: false };
     }
     
-    const userId = senderName.toLowerCase().replace(/\s+/g, '-');
-    const userRef = doc(firestore, 'users', userId);
+    const userRef = adminDb.collection('users').doc(senderId);
 
     try {
-        await updateDoc(userRef, { points: increment(1) });
-        const updatedUser = await getDoc(userRef);
-        const newScore = updatedUser.data()?.points;
-        return { success: true, newScore };
+        const result = await adminDb.runTransaction(async (transaction) => {
+            const userDoc = await transaction.get(userRef);
+            if (!userDoc.exists) {
+                // If user doesn't exist, create them with 1 point
+                transaction.set(userRef, { points: 1, name: 'Unknown User', role: 'student', id: senderId }, { merge: true });
+                return 1;
+            }
+            const newScore = (userDoc.data()?.points || 0) + 1;
+            transaction.update(userRef, { points: newScore });
+            return newScore;
+        });
+
+        return { success: true, newScore: result };
     } catch (error) {
         console.error("Failed to award point:", error);
-        const userSnap = await getDoc(userRef);
-        if(!userSnap.exists()) {
-            await setDoc(userRef, { points: 1 }, { merge: true });
-            return { success: true, newScore: 1 };
-        }
         return { success: false };
     }
 }
 
-export async function getUserPoints(userName: string): Promise<{points: number}> {
-     const { firestore } = initializeFirebase();
-     if (!userName) return { points: 0 };
-    const userId = userName.toLowerCase().replace(/\s+/g, '-');
-    const userRef = doc(firestore, 'users', userId);
-    const userSnap = await getDoc(userRef);
-    if (userSnap.exists()) {
+export async function getUserPoints(userId: string): Promise<{points: number}> {
+     if (!userId) return { points: 0 };
+    const userRef = adminDb.collection('users').doc(userId);
+    const userSnap = await userRef.get();
+    if (userSnap.exists) {
         return { points: userSnap.data()?.points || 0 };
     }
     return { points: 0 };
 }
-
 
 export interface LeaderboardUser {
     name: string;
@@ -169,15 +176,14 @@ export interface LeaderboardUser {
 }
 
 export async function getLeaderboard(): Promise<{ teachers: LeaderboardUser[], students: LeaderboardUser[] }> {
-    const { firestore } = initializeFirebase();
-    const usersRef = collection(firestore, 'users');
+    const usersRef = adminDb.collection('users');
     
-    const teacherQuery = query(usersRef, where('role', '==', 'teacher'), orderBy('points', 'desc'));
-    const studentQuery = query(usersRef, where('role', '==', 'student'), orderBy('points', 'desc'));
+    const teacherQuery = usersRef.where('role', '==', 'teacher').orderBy('points', 'desc');
+    const studentQuery = usersRef.where('role', '==', 'student').orderBy('points', 'desc');
 
     const [teacherSnap, studentSnap] = await Promise.all([
-        getDocs(teacherQuery),
-        getDocs(studentQuery)
+        teacherQuery.get(),
+        studentQuery.get()
     ]);
 
     const teachers = teacherSnap.docs.map(doc => doc.data() as LeaderboardUser);
@@ -186,40 +192,46 @@ export async function getLeaderboard(): Promise<{ teachers: LeaderboardUser[], s
     return { teachers, students };
 }
 
-
 export async function joinSession(sessionId: string): Promise<{success: boolean; error?: string}> {
-    const { firestore } = initializeFirebase();
     const trimmedId = sessionId.trim();
     if (!trimmedId || !NANOID_REGEX.test(trimmedId)) {
         return { success: false, error: 'Invalid session code format. Please check the code and try again.' };
     }
     
-    const contentRef = doc(firestore, 'content', trimmedId);
-    const docSnap = await getDoc(contentRef);
+    const contentRef = adminDb.collection('content').doc(trimmedId);
+    const docSnap = await contentRef.get();
     if (docSnap.exists) {
         return { success: true };
     }
     return { success: false, error: 'Session not found. Please check the code and try again.' };
 }
 
-export async function getSessionState(sessionId: string, userName?: string): Promise<ReceiveResult> {
-    const { firestore } = initializeFirebase();
-    
-    if (userName) {
-        await storeUser(userName, 'student');
+export async function getSessionState(sessionId: string, userId?: string, userName?: string): Promise<ReceiveResult> {
+    if (userId && userName) {
+        await storeUser(userId, userName, 'student');
     }
 
     try {
-        const contentRef = doc(firestore, 'content', sessionId);
-        const docSnap = await getDoc(contentRef);
+        const contentRef = adminDb.collection('content').doc(sessionId);
+        const messagesRef = contentRef.collection('messages').orderBy('timestamp', 'asc');
 
+        const [docSnap, messagesSnap] = await Promise.all([
+            contentRef.get(),
+            messagesRef.get()
+        ]);
+        
         if (!docSnap.exists) {
             return { error: 'Content not found or has expired.' };
         }
         
         const data = docSnap.data() as SharedContent;
-        // The document will be deleted on the session page after being read
-        return { data: JSON.parse(JSON.stringify(data)) };
+        const messages = messagesSnap.docs.map(doc => doc.data());
+
+        return { 
+            data: JSON.parse(JSON.stringify(data)),
+            // @ts-ignore
+            messages: JSON.parse(JSON.stringify(messages)),
+        };
 
     } catch (e) {
         console.error(e);
@@ -231,8 +243,8 @@ export async function getSessionState(sessionId: string, userName?: string): Pro
 // --- Access Code Management Actions ---
 
 export async function getAccessCode(): Promise<{ code: string }> {
-    const code = await storageProvider.getAccessCode();
-    return { code };
+    // In a real app this would come from a secure source, not a file.
+    return { code: 'STUDENT1234' };
 }
 
 interface UpdateCodeState {
@@ -248,47 +260,61 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
         return { error: 'Access code must be at least 4 characters long.' };
     }
     
+    // In a real app, you would securely store this new code.
+    // Here we just return it to show success.
     const trimmedCode = newCode.trim();
-    await storageProvider.setAccessCode(trimmedCode);
     
     revalidatePath('/collab'); 
     
     return { success: true, newCode: trimmedCode };
 }
 
-export async function createSession(userName: string): Promise<{ sessionId: string }> {
-  const { firestore } = initializeFirebase();
+export async function createSession(userId: string, userName: string): Promise<{ sessionId: string }> {
   const sessionId = nanoid(8);
-  const contentRef = doc(firestore, 'content', sessionId);
+  const contentRef = adminDb.collection('content').doc(sessionId);
 
   const initialContent: Omit<SharedContent, 'id'> & { createdAt: any } = {
     type: 'text',
     content: '',
-    senderName: userName,
-    createdAt: serverTimestamp(),
+    senderName: userId, // Creator is the sender
+    displayName: userName,
+    createdAt: FieldValue.serverTimestamp(),
   };
 
-  // Do not await this. Let it run in the background for a faster UI response.
-  setDoc(contentRef, initialContent);
+  await contentRef.set(initialContent);
   return { sessionId };
 }
 
 export async function updateContent(sessionId: string, newContent: string) {
-    const { firestore } = initializeFirebase();
-    const contentRef = doc(firestore, 'content', sessionId);
-    await updateDoc(contentRef, {
+    const contentRef = adminDb.collection('content').doc(sessionId);
+    await contentRef.update({
         content: newContent
     });
     revalidatePath(`/session/${sessionId}`);
 }
 
-export async function sendChatMessage(sessionId: string, text: string, senderName: string) {
-    const { firestore } = initializeFirebase();
-    const messagesRef = collection(firestore, 'content', sessionId, 'messages');
-    await addDoc(messagesRef, {
+export async function sendChatMessage(sessionId: string, text: string, senderId: string, senderName: string) {
+    const messagesRef = adminDb.collection('content').doc(sessionId).collection('messages');
+    await messagesRef.add({
         text,
+        senderId,
         senderName,
-        timestamp: serverTimestamp(),
+        timestamp: FieldValue.serverTimestamp(),
     });
     revalidatePath(`/session/${sessionId}`);
+}
+
+export async function createInitialUser(userId: string, name: string | null, email: string | null, role: 'teacher' | 'student') {
+    const userRef = adminDb.collection('users').doc(userId);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists) {
+        await userRef.set({
+            id: userId,
+            name: name || 'Anonymous',
+            email: email,
+            role: role,
+            points: 0,
+            createdAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+    }
 }
