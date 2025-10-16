@@ -3,10 +3,10 @@
 import admin from 'firebase-admin';
 import { config } from 'dotenv';
 
-// Explicitly load environment variables from .env
-config();
-
 // This is a server-only file.
+
+// Explicitly load environment variables from .env.local
+config();
 
 const initializeAdminApp = () => {
   // Check if the app is already initialized to prevent re-initialization
