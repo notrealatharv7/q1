@@ -4,22 +4,23 @@ import { Auth, getAuth } from 'firebase/auth';
 import { Firestore, getFirestore } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 
-// This is the recommended pattern for initializing Firebase in Next.js.
-// It ensures that we only initialize the app once per environment, which is crucial to avoid errors.
+// Shared (module-level) variables to ensure a single instance.
 let app: FirebaseApp;
 let auth: Auth;
 let firestore: Firestore;
 
-if (getApps().length === 0) {
-  app = initializeApp(firebaseConfig);
-} else {
-  app = getApp();
-}
-
-auth = getAuth(app);
-firestore = getFirestore(app);
-
+// This is the core of the singleton pattern.
+// It ensures that Firebase is initialized only once.
 export function initializeFirebase() {
+  if (!app) {
+    if (getApps().length > 0) {
+        app = getApp();
+    } else {
+        app = initializeApp(firebaseConfig);
+    }
+    auth = getAuth(app);
+    firestore = getFirestore(app);
+  }
   return { app, auth, firestore };
 }
 
