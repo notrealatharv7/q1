@@ -3,7 +3,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { nanoid } from 'nanoid';
-import { FieldValue } from 'firebase-admin/firestore';
 import type { SharedContent } from '@/lib/database';
 
 // In-memory "database" to mock Firestore for local development.
@@ -23,11 +22,15 @@ const adminDb = {
           data: () => doc,
         };
       },
-      set: async (data: any) => {
+      set: async (data: any, options?: { merge: boolean }) => {
         if (!mockDb[path]) {
           mockDb[path] = {};
         }
-        mockDb[path][id] = data;
+        if (options?.merge && mockDb[path]?.[id]) {
+            mockDb[path][id] = { ...mockDb[path][id], ...data };
+        } else {
+            mockDb[path][id] = data;
+        }
       },
       update: async (data: any) => {
          if (mockDb[path]?.[id]) {
@@ -36,13 +39,22 @@ const adminDb = {
       },
       collection: (subPath: string) => ({
         orderBy: (field: string, order: string) => ({
-          get: async () => ({ docs: [] }),
+          get: async () => {
+             const subCollection = mockDb[path]?.[id]?.[subPath] || [];
+             // Simple sort for mock, assuming timestamp is a comparable value
+             subCollection.sort((a: any, b: any) => (a.timestamp > b.timestamp) ? 1 : -1);
+             return { docs: subCollection.map((doc: any) => ({ data: () => doc, id: doc.id || '' })) };
+          },
         }),
         add: async (data: any) => {
-            const messages = mockDb[path][id]?.[subPath] || [];
-            messages.push(data);
+            if (!mockDb[path]) mockDb[path] = {};
             if (!mockDb[path][id]) mockDb[path][id] = {};
-            mockDb[path][id][subPath] = messages;
+            if (!mockDb[path][id][subPath]) mockDb[path][id][subPath] = [];
+            
+            const messageId = nanoid();
+            const message = { ...data, id: messageId, timestamp: Date.now() };
+            mockDb[path][id][subPath].push(message);
+            return { id: messageId };
         },
       }),
     }),
@@ -52,7 +64,11 @@ const adminDb = {
              const results = Object.values(mockDb.users).filter(
                 (user: any) => user.role === value
             );
-            results.sort((a, b) => b.points - a.points);
+            if (order === 'desc') {
+                results.sort((a, b) => b.points - a.points);
+            } else {
+                results.sort((a, b) => a.points - b.points);
+            }
             return { docs: results.map(doc => ({ data: () => doc })) };
         },
       }),
@@ -97,8 +113,8 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
   const senderId = formData.get('senderId') as string; // Expecting UID from form
   const senderName = formData.get('senderName') as string;
 
-  if (!senderId) {
-    return { error: 'Authentication error: User ID is missing.' };
+  if (!senderName) {
+    return { error: 'Authentication error: User name is missing.' };
   }
   
   if (!text && (!file || file.size === 0)) {
@@ -106,7 +122,7 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
   }
 
   try {
-    let contentToStore: Omit<SharedContent, 'id'> & { createdAt: any, id: string, displayName: string };
+    let contentToStore: Omit<SharedContent, 'id'> & { createdAt: any, id: string };
     const id = nanoid(8);
     const contentRef = adminDb.collection('content').doc(id);
 
@@ -118,18 +134,16 @@ export async function sendContent(prevState: SendState, formData: FormData): Pro
         content: Buffer.from(buffer).toString('base64'),
         filename: file.name,
         mimetype: file.type,
-        senderName: senderId, // Storing UID for security rules
-        displayName: senderName || 'Anonymous',
-        createdAt: FieldValue.serverTimestamp(),
+        senderName: senderName,
+        createdAt: Date.now(),
       };
     } else {
       contentToStore = {
         id: id,
         type: 'text',
         content: text,
-        senderName: senderId, // Storing UID for security rules
-        displayName: senderName || 'Anonymous',
-        createdAt: FieldValue.serverTimestamp(),
+        senderName: senderName,
+        createdAt: Date.now(),
       };
     }
 
@@ -190,7 +204,7 @@ async function storeUser(userId: string, name: string, role: 'teacher' | 'studen
             name: name,
             role: role,
             points: 0,
-            createdAt: FieldValue.serverTimestamp()
+            createdAt: Date.now()
         });
     }
 }
@@ -223,15 +237,26 @@ export async function awardPoint(senderId: string): Promise<{success: boolean; n
         const result = await adminDb.runTransaction(async (transaction) => {
             const userDoc = await transaction.get(userRef);
             if (!userDoc.exists) {
-                // If user doesn't exist, create them with 1 point
-                 transaction.set(userRef, { points: 1, name: 'Unknown User', role: 'student', id: senderId }, { merge: true });
-                return 1;
+                // If user doesn't exist, this is likely an error or a display name is being used.
+                // For this mock, we can't create the user here without more info.
+                // Let's find user by name instead.
+                const allUsers = Object.values(mockDb.users);
+                const targetUser = allUsers.find(u => u.name === senderId);
+                if (targetUser) {
+                    const newScore = (targetUser.points || 0) + 1;
+                    const realUserRef = { path: `/@users@${targetUser.name}`}; // a bit of a hack for the mock
+                    transaction.update(realUserRef, { points: newScore });
+                     mockDb.users[targetUser.name] = { ...targetUser, points: newScore }; // direct update for mock
+                    return newScore;
+                }
+                throw new Error("User not found to award point to.");
             }
             const newScore = (userDoc.data()?.points || 0) + 1;
             transaction.update(userRef, { points: newScore });
             return newScore;
         });
 
+        revalidatePath('/leaderboard');
         return { success: true, newScore: result };
     } catch (error) {
         console.error("Failed to award point:", error);
@@ -241,10 +266,9 @@ export async function awardPoint(senderId: string): Promise<{success: boolean; n
 
 export async function getUserPoints(userId: string): Promise<{points: number}> {
      if (!userId) return { points: 0 };
-    const userRef = adminDb.collection('users').doc(userId);
-    const userSnap = await userRef.get();
-    if (userSnap.exists) {
-        return { points: userSnap.data()?.points || 0 };
+    const userDoc = Object.values(mockDb.users).find((u:any) => u.name === userId);
+    if (userDoc) {
+        return { points: userDoc.points || 0 };
     }
     return { points: 0 };
 }
@@ -285,19 +309,21 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
 }
 
 export async function getSessionState(sessionId: string, userId?: string, userName?: string): Promise<ReceiveResult> {
+    const sessionRef = adminDb.collection('content').doc(sessionId);
+    const sessionSnap = await sessionRef.get();
+
+    if (!sessionSnap.exists) {
+        return { error: 'Session not found. Please check the code and try again.' };
+    }
+    
+    // When a student joins, add them to a sub-collection of participants
     if (userId && userName) {
+        // This is a simplified mock. A real app would check for existence before adding.
         await storeUser(userId, userName, 'student');
     }
 
     try {
-        const contentRef = adminDb.collection('content').doc(sessionId);
-        const docSnap = await contentRef.get();
-        
-        if (!docSnap.exists) {
-            return { error: 'Content not found or has expired.' };
-        }
-        
-        const data = docSnap.data() as SharedContent;
+        const data = sessionSnap.data() as SharedContent;
         const messages = (mockDb['content']?.[sessionId]?.['messages'] || []);
 
         return { 
@@ -341,17 +367,16 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
     return { success: true, newCode: trimmedCode };
 }
 
-export async function createSession(userId: string, userName: string): Promise<{ sessionId: string }> {
+export async function createSession(userName: string): Promise<{ sessionId: string }> {
   const sessionId = nanoid(8);
   const contentRef = adminDb.collection('content').doc(sessionId);
 
-  const initialContent: Omit<SharedContent, 'id'> & { createdAt: any, id: string, displayName: string } = {
+  const initialContent: Omit<SharedContent, 'id'> & { createdAt: any, id: string } = {
     id: sessionId,
     type: 'text',
     content: '',
-    senderName: userId, // Creator is the sender
-    displayName: userName,
-    createdAt: FieldValue.serverTimestamp(),
+    senderName: userName, // Creator is the sender
+    createdAt: Date.now(),
   };
 
   await contentRef.set(initialContent);
@@ -366,13 +391,12 @@ export async function updateContent(sessionId: string, newContent: string) {
     revalidatePath(`/session/${sessionId}`);
 }
 
-export async function sendChatMessage(sessionId: string, text: string, senderId: string, senderName: string) {
+export async function sendChatMessage(sessionId: string, text: string, senderName: string) {
     const messagesRef = adminDb.collection('content').doc(sessionId).collection('messages');
     await messagesRef.add({
         text,
-        senderId,
         senderName,
-        timestamp: FieldValue.serverTimestamp(),
+        timestamp: Date.now(),
     });
     revalidatePath(`/session/${sessionId}`);
 }
@@ -387,11 +411,7 @@ export async function createInitialUser(userId: string, name: string | null, ema
             email: email,
             role: role,
             points: 0,
-            createdAt: FieldValue.serverTimestamp()
+            createdAt: Date.now()
         }, { merge: true });
     }
 }
-
-    
-
-    
