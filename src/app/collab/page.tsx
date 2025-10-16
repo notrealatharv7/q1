@@ -21,15 +21,19 @@ function CreateSessionCard({ userName }: { userName: string }) {
 
     const handleCreateSession = () => {
         startCreatingTransition(async () => {
-            try {
-                const { sessionId } = await createSession(userName);
-                router.push(`/session/${sessionId}`);
-            } catch (error) {
+            const { sessionId, error } = await createSession(userName);
+            if (error) {
                 toast({
                     variant: 'destructive',
-                    title: 'Error',
-                    description: 'Failed to create a new session. Please try again.',
+                    title: 'Failed to Create Session',
+                    description: (
+                      <pre className="mt-2 w-[340px] rounded-md bg-slate-950 p-4">
+                        <code className="text-white">{error}</code>
+                      </pre>
+                    ),
                 });
+            } else {
+                router.push(`/session/${sessionId}`);
             }
         });
     };

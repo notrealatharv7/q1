@@ -9,6 +9,7 @@ import {
   useContext,
   ReactNode,
 } from "react";
+import { FirebaseErrorListener } from "@/components/FirebaseErrorListener";
 
 const FirebaseContext = createContext<
   | {
@@ -33,6 +34,7 @@ export function FirebaseProvider({
   return (
     <FirebaseContext.Provider value={{ app, auth, firestore }}>
       {children}
+      <FirebaseErrorListener />
     </FirebaseContext.Provider>
   );
 }

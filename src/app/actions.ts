@@ -6,6 +6,8 @@ import { nanoid } from 'nanoid';
 import type { SharedContent } from '@/lib/database';
 import { initializeFirebase } from '@/firebase';
 import { collection, doc, getDoc, setDoc, updateDoc, addDoc, runTransaction, where, getDocs, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
+import { errorEmitter } from '@/firebase/error-emitter';
 
 
 // This function initializes the REAL Firestore database connection
@@ -301,20 +303,37 @@ export async function updateAccessCode(prevState: UpdateCodeState, formData: For
     return { success: true, newCode: trimmedCode };
 }
 
-export async function createSession(userName: string): Promise<{ sessionId: string }> {
+export async function createSession(userName: string): Promise<{ sessionId: string, error?: string }> {
   const db = getDb();
   const sessionId = nanoid(8);
   const contentRef = doc(db, 'content', sessionId);
 
   const initialContent = {
-    type: 'text',
+    type: 'text' as const,
     content: `Welcome to the session! I'm ${userName}.`,
-    senderName: userName, // Creator is the sender
+    senderName: userName,
     createdAt: serverTimestamp(),
   };
 
-  await setDoc(contentRef, initialContent);
-  return { sessionId };
+  try {
+    await setDoc(contentRef, initialContent);
+    return { sessionId };
+  } catch (serverError: any) {
+    if (serverError.code === 'permission-denied') {
+        const permissionError = new FirestorePermissionError({
+            path: contentRef.path,
+            operation: 'create',
+            requestResourceData: initialContent,
+        } satisfies SecurityRuleContext);
+        
+        // This is a server action, so we can't emit to a client-side listener.
+        // We'll return an error object that the client can inspect.
+        // In a real app, you might log this to a server-side logging service.
+        console.error("Firestore Permission Error:", permissionError.toString());
+        return { sessionId: '', error: permissionError.toShortString() };
+    }
+    return { sessionId: '', error: 'An unknown error occurred while creating the session.' };
+  }
 }
 
 export async function updateContent(sessionId: string, newContent: string) {
@@ -351,5 +370,3 @@ export async function createInitialUser(userId: string, name: string | null, ema
         }, { merge: true });
     }
 }
-
-    
