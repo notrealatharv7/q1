@@ -5,7 +5,7 @@ import { Award, Link as LinkIcon, LogOut, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getUserPoints } from '@/app/actions';
-import { useUser } from '@/firebase';
+import { useAuth, useUser } from '@/firebase';
 import { getAuth, signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { Button } from './ui/button';
@@ -15,6 +15,7 @@ export function Header() {
   const [userName, setUserName] = useState('');
   const [isClient, setIsClient] = useState(false);
   const { user: firebaseUser, loading } = useUser();
+  const auth = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -47,8 +48,7 @@ export function Header() {
 
   const handleSignOut = async () => {
     try {
-        if (firebaseUser) {
-            const auth = getAuth();
+        if (firebaseUser && auth) {
             await signOut(auth);
         }
         sessionStorage.clear();

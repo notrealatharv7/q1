@@ -11,21 +11,23 @@ import { Loader2 } from 'lucide-react';
 import { authenticateWithCode } from './actions';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { useFirebaseApp, useUser, useFirestore } from '@/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { useAuth, useUser } from '@/firebase';
 
 function GoogleSignInButton() {
-  const app = useFirebaseApp();
+  const auth = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
   const handleSignIn = () => {
     setError(null);
+    if (!auth) {
+      setError('Firebase authentication is not available.');
+      return;
+    }
     startTransition(async () => {
       try {
-        const auth = getAuth(app);
         const provider = new GoogleAuthProvider();
         const result = await signInWithPopup(auth, provider);
         // After successful sign-in, store the user info before redirecting
@@ -42,7 +44,7 @@ function GoogleSignInButton() {
 
   return (
     <div className="space-y-4">
-      <Button onClick={handleSignIn} size="lg" className="w-full" disabled={isPending}>
+      <Button onClick={handleSignIn} size="lg" className="w-full" disabled={isPending || !auth}>
         {isPending ? (
           <Loader2 className="mr-2 h-5 w-5 animate-spin" />
         ) : (
@@ -76,7 +78,6 @@ export default function LoginPage() {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const { user, loading } = useUser();
-  const firestore = useFirestore();
 
    useEffect(() => {
     // This effect now handles redirection for already logged-in users.
@@ -92,24 +93,7 @@ export default function LoginPage() {
             router.replace('/join');
         }
     }
-
-    // Point 1: Verify Firestore Connectivity
-    const checkConnection = async () => {
-      try {
-        const ref = doc(firestore, "test", "ping");
-        await getDoc(ref);
-        console.log("Firestore connected ✅: Successfully attempted a document read.");
-      } catch (e: any) {
-        if (e.code === 'permission-denied') {
-           console.log("Firestore connected ✅: Received 'permission-denied' as expected for a test read.");
-        } else {
-           console.error("Firestore connection failed ⚠️", e);
-        }
-      }
-    };
-    checkConnection();
-
-  }, [user, loading, router, firestore]);
+  }, [user, loading, router]);
 
 
   const handleStudentSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -238,5 +222,3 @@ export default function LoginPage() {
     </main>
   );
 }
-
-    
