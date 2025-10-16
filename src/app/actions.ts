@@ -415,3 +415,5 @@ export async function createInitialUser(userId: string, name: string | null, ema
         }, { merge: true });
     }
 }
+
+    
