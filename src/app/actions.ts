@@ -3,9 +3,43 @@
 
 import { revalidatePath } from 'next/cache';
 import { nanoid } from 'nanoid';
-import { adminDb } from '@/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { SharedContent } from '@/lib/database';
+
+// This is a placeholder for a real database implementation.
+// In a real app, you would import your database client here.
+const adminDb = {
+  collection: (path: string) => ({
+    doc: (id: string) => ({
+      get: async () => ({
+        exists: false,
+        data: () => undefined,
+      }),
+      set: async (data: any) => {},
+      update: async (data: any) => {},
+      collection: (subPath: string) => ({
+        orderBy: (field: string, order: string) => ({
+          get: async () => ({ docs: [] }),
+        }),
+        add: async (data: any) => {},
+      }),
+    }),
+    where: (field: string, op: string, value: any) => ({
+      orderBy: (field: string, order: string) => ({
+        get: async () => ({ docs: [] }),
+      }),
+    }),
+  }),
+  runTransaction: async (updateFunction: (transaction: any) => Promise<any>) => {
+    // This is a mock transaction for local development.
+    const mockTransaction = {
+      get: async (docRef: any) => ({ exists: false, data: () => ({ points: 0 }) }),
+      set: (docRef: any, data: any) => {},
+      update: (docRef: any, data: any) => {},
+    };
+    return await updateFunction(mockTransaction);
+  },
+};
 
 
 interface SendState {
@@ -318,3 +352,5 @@ export async function createInitialUser(userId: string, name: string | null, ema
         }, { merge: true });
     }
 }
+
+    
