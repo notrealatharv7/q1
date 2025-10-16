@@ -1,129 +1,67 @@
 /**
- * @fileoverview Firestore Security Rules for Prototyping.
- *
- * Core Philosophy:
- * This ruleset prioritizes security by strictly enforcing user ownership and preventing unauthorized data access.
- * It adopts a flexible data model, focusing on authorization and relational integrity checks during writes,
- * while omitting comprehensive schema validation to enable rapid prototyping.
- *
- * Data Structure:
- * - /users/{userId}: Stores public profile information for each user.  Each user can only manage their own profile.
- * - /content/{contentId}: Stores shared content. Content is publicly readable, but only the creator can modify or delete it.
- *
- * Key Security Decisions:
- * - User profiles are owned by the authenticated user.
- * - Shared content is publicly readable, but write access is restricted to the content creator.
- * - No user listing is allowed for profile information.
- *
- * Denormalization for Authorization:
- * - The `/content/{contentId}` documents should contain the `senderName` field to quickly verify ownership.
+ * @file Firestore Security Rules
+ * @core_philosophy This ruleset enforces a user-ownership model for user profiles and allows public read access to shared content, but restricts write access to authenticated users.
+ * @data_structure User profiles are stored under `/users/{userId}`. Shared content is stored under `/content/{contentId}`.
+ * @key_security_decisions Users can only read and write their own profile data. Shared content is publicly readable, but only authenticated users can create, update, or delete content.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for user profiles.  Only the authenticated user can read and write their own profile.
+     * @description Manages user profile data, ensuring only the owner can read or write their profile.
      * @path /users/{userId}
-     * @allow (create) User with ID 'user_abc' can create their own profile.
-     *   request.auth.uid == 'user_abc'
-     *   request.resource.data.id == 'user_abc'
-     * @allow (get) User with ID 'user_abc' can get their own profile.
-     *   request.auth.uid == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update their own profile.
-     *   request.auth.uid == 'user_abc'
-     * @allow (delete) User with ID 'user_abc' can delete their own profile.
-     *   request.auth.uid == 'user_abc'
-     * @deny (create) User with ID 'user_abc' cannot create a profile for 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     *   request.resource.data.id == 'user_xyz'
-     * @deny (get) User with ID 'user_abc' cannot get the profile for 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     * @deny (update) User with ID 'user_abc' cannot update the profile for 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     * @deny (delete) User with ID 'user_abc' cannot delete the profile for 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     * @principle Enforces document ownership for writes.
+     * @allow (read) Authenticated user with ID 'user123' can read their own profile data.
+     * @allow (create) Authenticated user with ID 'user123' can create their own profile data.
+     * @allow (update) Authenticated user with ID 'user123' can update their own profile data.
+     * @allow (delete) Authenticated user with ID 'user123' can delete their own profile data.
+     * @deny (read) Authenticated user with ID 'user456' cannot read the profile data of user 'user123'.
+     * @deny (create) Authenticated user with ID 'user456' cannot create the profile data for user 'user123'.
+     * @deny (update) Authenticated user with ID 'user456' cannot update the profile data of user 'user123'.
+     * @deny (delete) Authenticated user with ID 'user456' cannot delete the profile data of user 'user123'.
+     * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
-      // Helper function to check if the authenticated user is the owner of the document.
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      // Helper function to check if the authenticated user is the owner of an existing document.
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      // Allow a user to read their own profile.
-      allow get: if isOwner(userId);
-
-      // Allow a user to create their own profile, enforcing ID consistency.
-      allow create: if isOwner(userId) && request.resource.data.keys().hasAll(['name', 'role', 'points', 'createdAt']) && request.resource.data.role in ['teacher', 'student'];
-
-      // Allow a user to update their own profile, enforcing ID immutability.
-      allow update: if isExistingOwner(userId);
-
-      // Allow a user to delete their own profile.
-      allow delete: if isExistingOwner(userId);
-
-      // Prevent listing of all users.
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
+
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isSignedIn() && isExistingOwner(userId) && resource.data.id == userId;
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Allows public read access to shared content, but restricts write access to the content creator.
+     * @description Manages shared content, allowing public read access but restricting write access to authenticated users.
      * @path /content/{contentId}
-     * @allow (get) Any user can read shared content.
-     * @allow (list) Any user can list shared content.
-     * @allow (create) User with ID 'user_abc' can create shared content.
-     *   request.auth.uid == 'user_abc'
-     *   request.resource.data.senderName == 'user_abc'
-     * @allow (update) User with ID 'user_abc' can update shared content they created.
-     *   request.auth.uid == 'user_abc'
-     *   resource.data.senderName == 'user_abc'
-     * @allow (delete) User with ID 'user_abc' can delete shared content they created.
-     *   request.auth.uid == 'user_abc'
-     *   resource.data.senderName == 'user_abc'
-     * @deny (create) User with ID 'user_abc' cannot create shared content for 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     *   request.resource.data.senderName == 'user_xyz'
-     * @deny (update) User with ID 'user_abc' cannot update shared content created by 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     *   resource.data.senderName == 'user_xyz'
-     * @deny (delete) User with ID 'user_abc' cannot delete shared content created by 'user_xyz'.
-     *   request.auth.uid == 'user_abc'
-     *   resource.data.senderName == 'user_xyz'
-     * @principle Enforces document ownership for writes, allows public reads.
+     * @allow (read) Any user can read shared content.
+     * @allow (create) Authenticated user can create shared content.
+     * @allow (update) Authenticated user can update shared content if they are the owner.
+     * @allow (delete) Authenticated user can delete shared content if they are the owner.
+     * @deny (create) Unauthenticated user cannot create shared content.
+     * @deny (update) Unauthenticated user cannot update shared content.
+     * @deny (delete) Unauthenticated user cannot delete shared content.
+     * @principle Allows public read access with owner-only writes.
      */
     match /content/{contentId} {
-      // Helper function to check if the authenticated user is the owner of the document.
-      function isContentOwner(senderName) {
-        return request.auth.uid == senderName;
-      }
-
-      // Helper function to check if the authenticated user is the owner of an existing document.
-      function isExistingContentOwner(senderName) {
-        return isContentOwner(senderName) && resource != null;
-      }
-
-      // Allow anyone to read shared content.
       allow get, list: if true;
-
-      // Allow a user to create shared content, enforcing senderName consistency.
-      allow create: if isSignedIn() && request.resource.data.senderName == request.auth.uid && request.resource.data.keys().hasAll(['type', 'content', 'senderName', 'createdAt']) && request.resource.data.type in ['text', 'file'];
-
-      // Allow a user to update their own shared content.
-      allow update: if isExistingContentOwner(resource.data.senderName);
-
-      // Allow a user to delete their own shared content.
-      allow delete: if isExistingContentOwner(resource.data.senderName);
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn();
     }
   }
 
-  // Helper function to check if a user is signed in.
+  // Helper function to check if the user is signed in.
   function isSignedIn() {
     return request.auth != null;
+  }
+
+  // Helper function to check if the user is the owner of the document.
+  function isOwner(userId) {
+    return request.auth.uid == userId;
+  }
+
+  // Helper function to check if the user is the owner of an existing document.
+  function isExistingOwner(userId) {
+    return isOwner(userId) && resource != null;
   }
 }

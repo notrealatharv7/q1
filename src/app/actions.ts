@@ -243,17 +243,18 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
 export async function getSessionState(sessionId: string, userId?: string, userName?: string): Promise<ReceiveResult> {
     const db = getDb();
     const sessionRef = doc(db, 'content', sessionId);
-    const sessionSnap = await getDoc(sessionRef);
-
-    if (!sessionSnap.exists()) {
-        return { error: 'Session not found. Please check the code and try again.' };
-    }
-    
-    if (userId && userName) {
-        await storeUser(userId, userName, 'student');
-    }
 
     try {
+        const sessionSnap = await getDoc(sessionRef);
+
+        if (!sessionSnap.exists()) {
+            return { error: 'Session not found. Please check the code and try again.' };
+        }
+        
+        if (userId && userName) {
+            await storeUser(userId, userName, 'student');
+        }
+
         const data = sessionSnap.data() as SharedContent;
         const messagesRef = collection(db, 'content', sessionId, 'messages');
         const messagesQuery = query(messagesRef, orderBy('timestamp', 'asc'));
@@ -275,9 +276,12 @@ export async function getSessionState(sessionId: string, userId?: string, userNa
             messages: serializedMessages,
         };
 
-    } catch (e) {
+    } catch (e: any) {
+        if (e.code === 'permission-denied') {
+            return { error: 'You do not have permission to view this session.' };
+        }
         console.error(e);
-        return { error: 'An unexpected error occurred.' };
+        return { error: 'An unexpected error occurred while fetching the session.' };
     }
 }
 
@@ -328,7 +332,6 @@ export async function createSession(userName: string): Promise<{ sessionId: stri
         
         // This is a server action, so we can't emit to a client-side listener.
         // We'll return an error object that the client can inspect.
-        // In a real app, you might log this to a server-side logging service.
         console.error("Firestore Permission Error:", permissionError.toString());
         return { sessionId: '', error: permissionError.toShortString() };
     }
