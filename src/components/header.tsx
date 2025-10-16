@@ -6,13 +6,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getUserPoints } from '@/app/actions';
 import { useAuth, useUser } from '@/firebase';
-import { getAuth, signOut } from 'firebase/auth';
+import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { Button } from './ui/button';
 
 export function Header() {
   const [points, setPoints] = useState(0);
   const [userName, setUserName] = useState('');
+  const [userId, setUserId] = useState('');
   const [isClient, setIsClient] = useState(false);
   const { user: firebaseUser, loading } = useUser();
   const auth = useAuth();
@@ -21,30 +22,37 @@ export function Header() {
   useEffect(() => {
     setIsClient(true);
     let name: string | null = null;
+    let uId: string | null = null;
     
     if (firebaseUser) {
         // For logged-in teachers
         name = firebaseUser.displayName;
+        uId = firebaseUser.uid;
     } else {
         // For students using sessionStorage
         name = sessionStorage.getItem('userName');
+        uId = sessionStorage.getItem('userId');
     }
 
-    if (name) {
-        setUserName(name);
-        const fetchPoints = async () => {
-            const { points } = await getUserPoints(name!);
-            setPoints(points);
-        }
-        fetchPoints();
+    if (name) setUserName(name);
+    if (uId) setUserId(uId);
 
-        const interval = setInterval(fetchPoints, 5000); // Poll for points every 5 seconds
-        return () => clearInterval(interval);
-    } else {
-        setUserName('');
-        setPoints(0);
-    }
   }, [firebaseUser]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const fetchPoints = async () => {
+        const { points: userPoints } = await getUserPoints(userId);
+        setPoints(userPoints);
+    }
+    
+    fetchPoints();
+    const interval = setInterval(fetchPoints, 5000); // Poll for points every 5 seconds
+    return () => clearInterval(interval);
+
+  }, [userId]);
+
 
   const handleSignOut = async () => {
     try {
@@ -87,3 +95,5 @@ export function Header() {
     </header>
   );
 }
+
+    

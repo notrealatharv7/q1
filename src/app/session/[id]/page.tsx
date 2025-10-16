@@ -16,9 +16,8 @@ import { Header } from '@/components/header';
 import { useUser } from '@/firebase';
 
 interface ChatMessage {
-  sender: 'user' | 'peer';
   text: string;
-  timestamp: number;
+  timestamp: string;
   senderName: string;
 }
 
@@ -50,44 +49,44 @@ export default function SessionPage() {
   const { user: firebaseUser, loading: firebaseLoading } = useUser();
   const [userName, setUserName] = useState('');
   const [userRole, setUserRole] = useState('');
+  const [userId, setUserId] = useState('');
   const [isClient, setIsClient] = useState(false);
   const [textContent, setTextContent] = useState('');
 
   const isTeacher = userRole === 'teacher';
 
   useEffect(() => {
-    // This is the protected route logic for the session page.
+    setIsClient(true);
     if (firebaseLoading) return;
 
     let name: string | null = null;
     let role: string | null = null;
+    let uId: string | null = null;
 
     if (firebaseUser) { // Teacher is logged in via Firebase
         name = firebaseUser.displayName;
         role = 'teacher';
-        if (name) setUserName(name);
-        if (role) setUserRole(role);
+        uId = firebaseUser.uid;
     } else { // Student uses sessionStorage
         name = sessionStorage.getItem('userName');
         role = sessionStorage.getItem('userRole');
-        if (name && role) {
-            setUserName(name);
-            setUserRole(role);
-        } else {
-            // If no one is logged in, redirect to home.
-            router.replace('/');
-            return;
-        }
+        uId = sessionStorage.getItem('userId');
     }
     
-    setIsClient(true);
+    if (name && role && uId) {
+        setUserName(name);
+        setUserRole(role);
+        setUserId(uId);
+    } else {
+        router.replace('/');
+    }
+
   }, [firebaseUser, firebaseLoading, router]);
   
   const fetchContent = (sessionId: string) => {
+    if (!isClient) return;
     startPollingTransition(async () => {
-        // For students, we still pass the name to register them as members
-        const nameForSession = userRole === 'student' ? userName : undefined;
-        const res = await getSessionState(sessionId, nameForSession);
+        const res = await getSessionState(sessionId, userId, userName);
         setIsLoading(false);
 
         if (res.error) {
@@ -99,52 +98,57 @@ export default function SessionPage() {
         }
 
         setResult(prevResult => {
-            if (JSON.stringify(prevResult?.data) !== JSON.stringify(res.data)) {
-                if (res.data?.type === 'text') {
+            // Only update text content if it's different and we are not the teacher currently editing
+            if (JSON.stringify(prevResult?.data?.content) !== JSON.stringify(res.data?.content)) {
+                if (res.data?.type === 'text' && !isTeacher) {
                     setTextContent(res.data.content);
+                } else if (res.data?.type === 'text' && isTeacher && !textContent) {
+                    // Pre-fill for teacher on first load
+                     setTextContent(res.data.content);
                 }
             }
             return res;
         });
 
-        // Start polling if it's a realtime session and polling is not already active
         if (!res.error && !pollIntervalRef.current) {
-          pollIntervalRef.current = setInterval(() => fetchContent(sessionId), 3000);
+          pollIntervalRef.current = setInterval(() => fetchContent(sessionId), 2000);
         }
     });
   }
 
-  // Initial fetch
   useEffect(() => {
-    if (isClient && id) {
+    if (isClient && id && userId && userName) {
       fetchContent(id);
     }
     return () => {
         if(pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = undefined;
         }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isClient, id]);
+  }, [isClient, id, userId, userName]);
 
-  // Auto-save logic for teacher
   useEffect(() => {
     if (isTeacher && result?.data?.type === 'text') {
       if (autoSaveTimeoutRef.current) {
         clearTimeout(autoSaveTimeoutRef.current);
       }
       autoSaveTimeoutRef.current = setTimeout(() => {
-        startAutoSaveTransition(async () => {
-          await updateContent(id, textContent);
-        });
-      }, 1000);
+        if (result.data?.content !== textContent) {
+          startAutoSaveTransition(async () => {
+            await updateContent(id, textContent);
+            toast({ title: "Autosaved!", description: "Your changes have been saved." });
+          });
+        }
+      }, 1500); // Autosave after 1.5 seconds of inactivity
     }
      return () => {
       if (autoSaveTimeoutRef.current) {
         clearTimeout(autoSaveTimeoutRef.current);
       }
     }
-  }, [textContent, id, isTeacher, result?.data?.type, startAutoSaveTransition]);
+  }, [textContent, id, isTeacher, result?.data?.type, result?.data?.content, startAutoSaveTransition, toast]);
 
 
   const handleReward = () => {
@@ -283,3 +287,5 @@ export default function SessionPage() {
     </div>
   );
 }
+
+    

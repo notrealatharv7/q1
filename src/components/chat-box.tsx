@@ -12,9 +12,8 @@ import { cn } from '@/lib/utils';
 import { Badge } from './ui/badge';
 
 interface ChatMessage {
-  sender: 'user' | 'peer';
   text: string;
-  timestamp: number;
+  timestamp: string;
   senderName: string;
 }
 
@@ -32,6 +31,10 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
   const pollIntervalRef = useRef<NodeJS.Timeout>();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   
+  useEffect(() => {
+    setMessages(initialMessages);
+  }, [initialMessages]);
+  
   const fetchMessages = () => {
     startPollingTransition(async () => {
       const res = await getSessionState(sessionId);
@@ -47,38 +50,34 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
   };
 
   useEffect(() => {
-    pollIntervalRef.current = setInterval(fetchMessages, 3000);
+    // This effect is now managed by the parent SessionPage component
     return () => {
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current)
       }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, messages.length]);
+  }, [sessionId]);
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-        const scrollable = scrollAreaRef.current.querySelector('div');
-        if (scrollable) {
-            scrollable.scrollTop = scrollable.scrollHeight;
-        }
+    const scrollViewport = scrollAreaRef.current?.querySelector('div[data-radix-scroll-area-viewport]');
+    if (scrollViewport) {
+        scrollViewport.scrollTop = scrollViewport.scrollHeight;
     }
   }, [messages]);
 
   const handleSendMessage = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget as HTMLFormElement;
+    const formData = new FormData(form);
     const text = formData.get('message') as string;
     if (!text.trim()) return;
 
-    (e.currentTarget as HTMLFormElement).reset();
-
-    const senderType = creatorName === userName ? 'user' : 'peer';
+    form.reset();
 
     startSendingTransition(async () => {
-      setMessages((prev) => [...prev, { sender: senderType, text, timestamp: Date.now(), senderName: userName }]);
+      setMessages((prev) => [...prev, { text, timestamp: new Date().toISOString(), senderName: userName }]);
       await sendChatMessage(sessionId, text, userName);
-      fetchMessages(); // Fetch immediately after sending
     });
   };
 
@@ -114,6 +113,11 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
                 </div>
               </div>
             ))}
+             {messages.length === 0 && (
+                <div className="text-center text-muted-foreground pt-12">
+                    No messages yet. Say hello!
+                </div>
+             )}
           </div>
         </ScrollArea>
       </CardContent>
@@ -137,3 +141,5 @@ export function ChatBox({ sessionId, userName, initialMessages = [], creatorName
     </Card>
   );
 }
+
+    

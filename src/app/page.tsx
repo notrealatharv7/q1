@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2 } from 'lucide-react';
-import { authenticateWithCode } from './actions';
+import { authenticateWithCode, createInitialUser } from './actions';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
@@ -30,6 +30,9 @@ function GoogleSignInButton() {
       try {
         const provider = new GoogleAuthProvider();
         const result = await signInWithPopup(auth, provider);
+        // Create user doc in Firestore if it doesn't exist
+        await createInitialUser(result.user.uid, result.user.displayName, result.user.email, 'teacher');
+        
         // After successful sign-in, store the user info before redirecting
         sessionStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('userName', result.user.displayName || 'Teacher');
@@ -105,11 +108,13 @@ export default function LoginPage() {
     setError(null);
     startTransition(async () => {
       const result = await authenticateWithCode(code, name);
-      if (result.success) {
-        // For students, we still use sessionStorage for simplicity
+      if (result.success && result.userId) {
+        // For students, we still use sessionStorage for simplicity but also ensure user is stored
+        await createInitialUser(result.userId, name, null, 'student');
         sessionStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('userName', name);
         sessionStorage.setItem('userRole', 'student');
+        sessionStorage.setItem('userId', result.userId);
         router.push('/join');
       } else {
         setError(result.error || 'An unknown error occurred.');
@@ -222,3 +227,5 @@ export default function LoginPage() {
     </main>
   );
 }
+
+    
