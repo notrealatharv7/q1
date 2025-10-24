@@ -243,23 +243,24 @@ export async function joinSession(sessionId: string): Promise<{success: boolean;
 export async function getSessionState(sessionId: string, userId?: string, userName?: string): Promise<ReceiveResult> {
     const db = getDb();
     const sessionRef = doc(db, 'content', sessionId);
+    const messagesRef = collection(db, 'content', sessionId, 'messages');
 
     try {
+        if (userId && userName) {
+            // This is a student joining, ensure their user doc exists.
+            await storeUser(userId, userName, 'student');
+        }
+
         const sessionSnap = await getDoc(sessionRef);
 
         if (!sessionSnap.exists()) {
             return { error: 'Session not found. Please check the code and try again.' };
         }
         
-        if (userId && userName) {
-            await storeUser(userId, userName, 'student');
-        }
-
         const data = sessionSnap.data() as SharedContent;
-        const messagesRef = collection(db, 'content', sessionId, 'messages');
+        
         const messagesQuery = query(messagesRef, orderBy('timestamp', 'asc'));
         const messagesSnap = await getDocs(messagesQuery);
-
         const messages = messagesSnap.docs.map(doc => doc.data());
         
         const serializedData = JSON.parse(JSON.stringify({
@@ -278,7 +279,14 @@ export async function getSessionState(sessionId: string, userId?: string, userNa
 
     } catch (e: any) {
         if (e.code === 'permission-denied') {
-            return { error: 'You do not have permission to view this session.' };
+             // Let's create a more specific error depending on what failed.
+            // We'll assume the failure could be reading the session or listing messages.
+            // A more robust implementation might try/catch them separately.
+            const permissionError = new FirestorePermissionError({
+                path: e.customData?.path || sessionRef.path, // Guess path if not available
+                operation: e.customData?.operation || 'get',
+            } satisfies SecurityRuleContext);
+             return { error: permissionError.toShortString() };
         }
         console.error(e);
         return { error: 'An unexpected error occurred while fetching the session.' };
@@ -373,3 +381,5 @@ export async function createInitialUser(userId: string, name: string | null, ema
         }, { merge: true });
     }
 }
+
+    
