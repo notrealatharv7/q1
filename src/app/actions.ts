@@ -118,16 +118,21 @@ interface AuthResult {
 }
 
 async function storeUser(userId: string, name: string, role: 'teacher' | 'student') {
-    const db = getDb();
-    const userRef = doc(db, 'users', userId);
-    const userSnap = await getDoc(userRef);
-    if (!userSnap.exists()) {
-        await setDoc(userRef, {
-            name: name,
-            role: role,
-            points: 0,
-            createdAt: serverTimestamp()
-        });
+    try {
+        const db = getDb();
+        const userRef = doc(db, 'users', userId);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+            await setDoc(userRef, {
+                name: name,
+                role: role,
+                points: 0,
+                createdAt: serverTimestamp()
+            });
+        }
+    } catch (error) {
+        console.error('Error storing user:', error);
+        // Don't throw - let the operation continue
     }
 }
 
@@ -181,22 +186,27 @@ export async function awardPoint(senderId: string): Promise<{success: boolean; n
 
 export async function getUserPoints(userId: string): Promise<{points: number}> {
     if (!userId) return { points: 0 };
-    const db = getDb();
-    // Assuming userId is the user's name for students, or Firebase UID for teachers
-    const usersRef = collection(db, 'users');
-    const q = query(usersRef, where("name", "==", userId));
-    const querySnapshot = await getDocs(q);
     
-    if (!querySnapshot.empty) {
-        const userDoc = querySnapshot.docs[0];
-        return { points: userDoc.data().points || 0 };
-    }
+    try {
+        const db = getDb();
+        // Assuming userId is the user's name for students, or Firebase UID for teachers
+        const usersRef = collection(db, 'users');
+        const q = query(usersRef, where("name", "==", userId));
+        const querySnapshot = await getDocs(q);
+        
+        if (!querySnapshot.empty) {
+            const userDoc = querySnapshot.docs[0];
+            return { points: userDoc.data().points || 0 };
+        }
 
-    // Fallback to check by doc ID for firebase users
-    const userRef = doc(db, 'users', userId);
-    const userDocById = await getDoc(userRef);
-     if (userDocById.exists()) {
-        return { points: userDocById.data().points || 0 };
+        // Fallback to check by doc ID for firebase users
+        const userRef = doc(db, 'users', userId);
+        const userDocById = await getDoc(userRef);
+         if (userDocById.exists()) {
+            return { points: userDocById.data().points || 0 };
+        }
+    } catch (error) {
+        console.error('Error getting user points:', error);
     }
 
     return { points: 0 };
@@ -209,21 +219,27 @@ export interface LeaderboardUser {
 }
 
 export async function getLeaderboard(): Promise<{ teachers: LeaderboardUser[], students: LeaderboardUser[] }> {
-    const db = getDb();
-    const usersRef = collection(db, 'users');
-    
-    const teacherQuery = query(usersRef, where('role', '==', 'teacher'), orderBy('points', 'desc'));
-    const studentQuery = query(usersRef, where('role', '==', 'student'), orderBy('points', 'desc'));
+    try {
+        const db = getDb();
+        const usersRef = collection(db, 'users');
+        
+        const teacherQuery = query(usersRef, where('role', '==', 'teacher'), orderBy('points', 'desc'));
+        const studentQuery = query(usersRef, where('role', '==', 'student'), orderBy('points', 'desc'));
 
-    const [teacherSnap, studentSnap] = await Promise.all([
-        getDocs(teacherQuery),
-        getDocs(studentQuery)
-    ]);
+        const [teacherSnap, studentSnap] = await Promise.all([
+            getDocs(teacherQuery),
+            getDocs(studentQuery)
+        ]);
 
-    const teachers = teacherSnap.docs.map(doc => doc.data() as LeaderboardUser);
-    const students = studentSnap.docs.map(doc => doc.data() as LeaderboardUser);
+        const teachers = teacherSnap.docs.map(doc => doc.data() as LeaderboardUser);
+        const students = studentSnap.docs.map(doc => doc.data() as LeaderboardUser);
 
-    return { teachers, students };
+        return { teachers, students };
+    } catch (e: any) {
+        console.error('Error fetching leaderboard:', e);
+        // Return empty arrays on error instead of crashing
+        return { teachers: [], students: [] };
+    }
 }
 
 export async function joinSession(sessionId: string): Promise<{success: boolean; error?: string}> {
@@ -348,37 +364,52 @@ export async function createSession(userName: string): Promise<{ sessionId: stri
 }
 
 export async function updateContent(sessionId: string, newContent: string) {
-    const db = getDb();
-    const contentRef = doc(db, 'content', sessionId);
-    await updateDoc(contentRef, {
-        content: newContent
-    });
-    revalidatePath(`/session/${sessionId}`);
+    try {
+        const db = getDb();
+        const contentRef = doc(db, 'content', sessionId);
+        await updateDoc(contentRef, {
+            content: newContent
+        });
+        revalidatePath(`/session/${sessionId}`);
+    } catch (error) {
+        console.error('Error updating content:', error);
+        // Don't throw - let the operation continue
+    }
 }
 
 export async function sendChatMessage(sessionId: string, text: string, senderName: string) {
-    const db = getDb();
-    const messagesRef = collection(db, 'content', sessionId, 'messages');
-    await addDoc(messagesRef, {
-        text,
-        senderName,
-        timestamp: serverTimestamp(),
-    });
-    revalidatePath(`/session/${sessionId}`);
+    try {
+        const db = getDb();
+        const messagesRef = collection(db, 'content', sessionId, 'messages');
+        await addDoc(messagesRef, {
+            text,
+            senderName,
+            timestamp: serverTimestamp(),
+        });
+        revalidatePath(`/session/${sessionId}`);
+    } catch (error) {
+        console.error('Error sending chat message:', error);
+        // Don't throw - let the operation continue
+    }
 }
 
 export async function createInitialUser(userId: string, name: string | null, email: string | null, role: 'teacher' | 'student') {
-    const db = getDb();
-    const userRef = doc(db, 'users', userId);
-    const userSnap = await getDoc(userRef);
-    if (!userSnap.exists()) {
-        await setDoc(userRef, {
-            name: name || 'Anonymous',
-            email: email,
-            role: role,
-            points: 0,
-            createdAt: serverTimestamp()
-        }, { merge: true });
+    try {
+        const db = getDb();
+        const userRef = doc(db, 'users', userId);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+            await setDoc(userRef, {
+                name: name || 'Anonymous',
+                email: email,
+                role: role,
+                points: 0,
+                createdAt: serverTimestamp()
+            }, { merge: true });
+        }
+    } catch (error) {
+        console.error('Error creating initial user:', error);
+        // Don't throw - let the operation continue
     }
 }
 

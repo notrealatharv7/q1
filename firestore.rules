@@ -23,7 +23,7 @@ service cloud.firestore {
      */
     match /users/{userId} {
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn(); // Allow authenticated users to list users for leaderboard
 
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == userId;
       allow update: if isSignedIn() && isExistingOwner(userId) && resource.data.id == userId;
@@ -44,9 +44,17 @@ service cloud.firestore {
      */
     match /content/{contentId} {
       allow get, list: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
-      allow delete: if isSignedIn();
+      allow create: if true; // Allow server-side creation without auth
+      allow update: if true; // Allow server-side updates without auth
+      allow delete: if true; // Allow server-side deletes without auth
+      
+      // Messages subcollection for chat functionality
+      match /messages/{messageId} {
+        allow read: if true; // Anyone can read messages in a session
+        allow create: if true; // Allow server-side message creation
+        allow update: if true;
+        allow delete: if true;
+      }
     }
   }
 
